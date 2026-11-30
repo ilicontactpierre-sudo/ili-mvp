@@ -8,6 +8,11 @@ import VfxOverlay from './VfxOverlay'
 import { NarrativeMemoryContext } from '../utils/inlineFunctions'
 import { useIsLightTheme } from '../utils/theme.js'
 import { isMoinsEffets } from '../utils/moinsEffets.js'
+import { getActiveAmbiances } from '../utils/ambianceTracks.js'
+import { displayScale, parseTranslateY, settledRect } from './vfx/frame.js'
+
+// Calque derrière le texte (étape 1 des effets) : plein lecteur, ne capte aucun toucher.
+const VFX_BACKDROP_STYLE = { position: 'absolute', inset: 0, pointerEvents: 'none' }
 
 // ── Flash plein écran ──
 const FLASH_SPEED = { lent: 2000, moyen: 1000, rapide: 400 }
@@ -189,7 +194,8 @@ function applyBionicReading(text) {
   })
 }
 
-function StoryReader({ storyId, storyData, currentIndex = 0, jumpPhase = 'idle', viewportHeight }) {
+// vfxFramed : lecteur dans le panneau partagé de l'admin (effets cantonnés au panneau).
+function StoryReader({ storyId, storyData, currentIndex = 0, jumpPhase = 'idle', viewportHeight, vfxFramed = false }) {
   const segments = storyData ? (storyData.segments || []) : []
   const [loadedStory, setLoadedStory] = useState(null)
 
@@ -490,19 +496,38 @@ useEffect(() => {
     }
   }, [currentIndex, storyData])
 
-  // ── Track d'ambiance actif (fog, rain, snow, etc.) ──
-  const AMBIANCE_TYPES = ['fog', 'fire', 'rain', 'snow', 'underwater', 'sun']
-  const activeAmbianceTrack = (() => {
-    if (!storyData?.vfxTracks) return null
-    return storyData.vfxTracks.find(t => {
-      if (!AMBIANCE_TYPES.includes(t.type)) return false
-      const segs = storyData.segments || []
-      const si = segs.findIndex(s => s.id === t.startSegmentId || s._id === t.startSegmentId)
-      const ei = segs.findIndex(s => s.id === t.endSegmentId   || s._id === t.endSegmentId)
-      const te = ei !== -1 ? ei : si
-      return si <= currentIndex && currentIndex <= te
-    }) ?? null
-  })()
+  // ── Ambiances actives (fog, rain, snow, etc.) ──
+  // Toutes sont calculées (utils/ambianceTracks.js) ; une seule est jouée, la
+  // première, comme avant (deux ambiances à la fois : décision encore ouverte).
+  const activeAmbiances = getActiveAmbiances(storyData, currentIndex)
+  const activeAmbianceTrack = activeAmbiances[0] ?? null
+
+  // ── Effets : calque derrière le texte, et cadre du texte lu (étape 1, 30/11/2026) ──
+  // Le calque arrière est une zone vide au début de <main> : ce qui s'y peint passe
+  // sous le texte (le lecteur est transparent). Le cadre est celui du texte lu à sa
+  // place FINALE : le défilement en cours (transition du fil) est rattrapé.
+  const [vfxBackdropHost, setVfxBackdropHost] = useState(null)
+  const getVfxFocusRect = useCallback(() => {
+    if (chapterMode === 'focused') {
+      const el = chapterFloatRef.current?.querySelector('.story-reader__chapter-float-text')
+      const r = el?.getBoundingClientRect()
+      return r && r.width && r.height ? r : null
+    }
+    const inner = segmentRefs.current[currentIndex]?.querySelector('.story-reader__segment-inner')
+    const track = trackRef.current
+    if (!inner || !track) return null
+    const r = inner.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const currentY = parseTranslateY(getComputedStyle(track).transform)
+    return settledRect(r, currentY, translateY, displayScale(r.width, inner.offsetWidth))
+  }, [chapterMode, currentIndex, translateY])
+  const vfxFocusSegment = finalSegments[currentIndex]
+  const vfxFocus = useMemo(() => ({
+    index: currentIndex,
+    segmentId: vfxFocusSegment?.id ?? null,
+    textLength: vfxFocusSegment?.text?.length ?? 0,
+    getRect: getVfxFocusRect,
+  }), [currentIndex, vfxFocusSegment, getVfxFocusRect])
 
   // ── Overlay flash plein écran + transitions de segment pause ──
   const flashOverlayRef = useRef(null)
@@ -671,6 +696,10 @@ useEffect(() => {
       activeType={activeAmbianceTrack?.type ?? null}
       activeMode={activeAmbianceTrack?.mode ?? null}
       isDark={true}
+      focus={vfxFocus}
+      backdropHost={vfxBackdropHost}
+      ambiances={activeAmbiances}
+      framed={vfxFramed}
     />
     {showProgress && finalSegments.length > 0 && (
       <div
@@ -747,6 +776,9 @@ useEffect(() => {
         fontFamily: dys2 ? "'Lexend', sans-serif" : undefined,
       }}
     >
+      {/* ── CALQUE DES EFFETS DERRIÈRE LE TEXTE (vide tant qu'aucun effet ne s'y peint) ── */}
+      <div ref={setVfxBackdropHost} className="vfx-backdrop" aria-hidden="true" style={VFX_BACKDROP_STYLE} />
+
       {/*
         ── CHAPITRE FLOTTANT ──
         Élément unique, position absolute, deux états CSS :

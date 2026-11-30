@@ -336,6 +336,10 @@ const SplitPreviewPane = forwardRef(function SplitPreviewPane({ storyData, sound
           overflow: 'hidden',
           position: 'relative',
           backgroundColor: 'var(--color-bg, #fff)',
+          // Effets cantonnés au panneau (30/11/2026, demande de Pierre) : les éléments
+          // « fixes » du lecteur (ambiances, flash, barre de progression) se placent
+          // dans ce panneau au lieu de couvrir tout l'écran de l'admin.
+          contain: 'paint',
         }}
         onClick={handleScreenClick}
       >
@@ -363,6 +367,7 @@ const SplitPreviewPane = forwardRef(function SplitPreviewPane({ storyData, sound
             currentIndex={currentIndex}
             viewportHeight={window.innerHeight}
             _debugLabel="split"
+            vfxFramed
           />
         )}
         {isFinished && (

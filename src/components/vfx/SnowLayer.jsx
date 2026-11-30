@@ -7,7 +7,8 @@ import { fadeInLayer, fadeOutLayer } from './ambianceFade'
 import { lcg } from './lcg'
 
 // pausedRef : vrai quand l'app est cachée (l'animation tourne à vide, sans dessiner).
-export default function SnowLayer({ activeType, activeMode, isDark, pausedRef }) {
+// getSize : taille de la toile (la fenêtre, ou le panneau de l'admin ; étape 1).
+export default function SnowLayer({ activeType, activeMode, isDark, pausedRef, getSize }) {
   const snowRef       = useRef(null)
   const snowCanvasRef = useRef(null)
   const snowRafRef    = useRef(null)
@@ -26,8 +27,7 @@ export default function SnowLayer({ activeType, activeMode, isDark, pausedRef })
 
     fadeInLayer(wrapper, SNOW_FADE_IN, EASE)
 
-    const W = window.innerWidth
-    const H = window.innerHeight
+    const { w: W, h: H } = getSize()
     canvas.width  = W
     canvas.height = H
     const ctx = canvas.getContext('2d')
@@ -98,7 +98,7 @@ export default function SnowLayer({ activeType, activeMode, isDark, pausedRef })
       if (snowRafRef.current) { cancelAnimationFrame(snowRafRef.current); snowRafRef.current = null }
       ctx.clearRect(0, 0, W, H)
     }
-  }, [activeType, activeMode, isDark, pausedRef])
+  }, [activeType, activeMode, isDark, pausedRef, getSize])
 
   return (
       <div ref={snowRef} className="vfx-ambiance" style={{

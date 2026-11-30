@@ -8,16 +8,36 @@
 // L'ordre des calques compte (ordre dans la page) : brouillard, feu, pluie, neige,
 // sous l'eau, soleil. Chaque calque porte la classe `vfx-ambiance`, utilisée par
 // « Moins d'effets » (styles/vfx.css).
-import { useEffect, useRef } from 'react'
+//
+// Étape 1 (30/11/2026) : branchements pour les nouveaux effets, sans rien changer aux
+// ambiances d'origine dans le lecteur. VfxOverlay donne aux effets (VfxContext) :
+//   - focus : segment lu (index, id, longueur du texte) ;
+//   - getFocusFrameRect() / getFocusBackdropRect() : cadre du texte lu, à sa place
+//     finale, dans le repère du calque d'effets / du calque arrière ;
+//   - backdropHost : calque DERRIÈRE le texte (fourni par StoryReader) ;
+//   - frame : taille du cadre et netteté plafonnée à 2 (suit la rotation) ;
+//   - blend : 'screen' (thème sombre) ou 'multiply' (clair), à poser par chaque NOUVEL
+//     effet sur son propre conteneur fixe (jamais sur les calques d'origine) ;
+//   - moinsEffets : « Moins d'effets » lu en direct ;
+//   - ambiances : toutes les ambiances actives (une seule est jouée, comme avant).
+// `framed` (panneau partagé de l'admin) : les ambiances d'origine prennent la taille du
+// panneau au lieu de celle de la fenêtre.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
+import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
+import { blendModeFor, isVfxDebug, rectIn } from './vfx/frame'
 import FogLayer from './vfx/FogLayer'
 import FireLayer from './vfx/FireLayer'
 import RainLayer from './vfx/RainLayer'
 import SnowLayer from './vfx/SnowLayer'
 import UnderwaterLayer from './vfx/UnderwaterLayer'
 import SunLayer from './vfx/SunLayer'
+import VfxDebug from './vfx/VfxDebug'
 
-function VfxOverlay({ activeType, activeMode }) {
+// Sonde invisible : sa boîte EST le cadre des effets (même position fixe que les calques).
+const PROBE_STYLE = { position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none' }
+
+function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null, ambiances = null, framed = false }) {
   // ── Pause des animations quand l'app est cachée — économie batterie ──
   const pausedRef = useRef(false)
   useEffect(() => {
@@ -27,17 +47,41 @@ function VfxOverlay({ activeType, activeMode }) {
   }, [])
 
   const isDark = useVfxIsDark()
+  const probeRef = useRef(null)
+  const frame = useFrameSize(probeRef)
+  const moinsEffets = useMoinsEffetsLive()
+  const [debug] = useState(() => typeof window !== 'undefined' && isVfxDebug(window.location?.search))
+
+  // Taille utilisée par les ambiances d'origine : la fenêtre (comme avant), ou le
+  // panneau de l'admin quand `framed`.
+  const getSize = useCallback(() => (
+    framed && probeRef.current
+      ? { w: probeRef.current.offsetWidth, h: probeRef.current.offsetHeight }
+      : { w: window.innerWidth, h: window.innerHeight }
+  ), [framed])
+
+  const getRect = focus?.getRect
+  const getFocusFrameRect = useCallback(() => rectIn(probeRef.current, getRect?.()), [getRect])
+  const getFocusBackdropRect = useCallback(() => rectIn(backdropHost, getRect?.()), [getRect, backdropHost])
+
+  const vfx = useMemo(() => ({
+    focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, isDark,
+    blend: blendModeFor(isDark), moinsEffets, ambiances, framed,
+  }), [focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, isDark, moinsEffets, ambiances, framed])
+
   const props = { activeType, activeMode, isDark }
 
   return (
-    <>
+    <VfxContext.Provider value={vfx}>
+      <div ref={probeRef} aria-hidden="true" data-vfx-probe="" style={PROBE_STYLE} />
       <FogLayer {...props} />
       <FireLayer {...props} />
-      <RainLayer {...props} pausedRef={pausedRef} />
-      <SnowLayer {...props} pausedRef={pausedRef} />
+      <RainLayer {...props} pausedRef={pausedRef} getSize={getSize} />
+      <SnowLayer {...props} pausedRef={pausedRef} getSize={getSize} />
       <UnderwaterLayer {...props} />
-      <SunLayer {...props} />
-    </>
+      <SunLayer {...props} getSize={getSize} />
+      {debug && <VfxDebug />}
+    </VfxContext.Provider>
   )
 }
 

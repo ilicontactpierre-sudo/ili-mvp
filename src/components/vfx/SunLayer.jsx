@@ -7,7 +7,8 @@ import { useEffect, useRef } from 'react'
 import { EASE, SUN_FADE_IN, SUN_FADE_OUT, sunConfig } from './configs'
 import { fadeInLayer, fadeOutLayer } from './ambianceFade'
 
-export default function SunLayer({ activeType, activeMode, isDark }) {
+// getSize : taille du cadre (la fenêtre, ou le panneau de l'admin ; étape 1).
+export default function SunLayer({ activeType, activeMode, isDark, getSize }) {
   const sunRef    = useRef(null)
   const sunRafRef = useRef(null)
   useEffect(() => {
@@ -42,8 +43,7 @@ export default function SunLayer({ activeType, activeMode, isDark }) {
       if (!startTs) startTs = ts
       const elapsed = ts - startTs
 
-      const W = window.innerWidth
-      const H = window.innerHeight
+      const { w: W, h: H } = getSize()
 
       // Oscillation douce autour de xCenter
       const halfCycle = modeCfg.cycleDur / 2
@@ -130,7 +130,7 @@ export default function SunLayer({ activeType, activeMode, isDark }) {
     return () => {
       if (sunRafRef.current) { cancelAnimationFrame(sunRafRef.current); sunRafRef.current = null }
     }
-  }, [activeType, activeMode, isDark])
+  }, [activeType, activeMode, isDark, getSize])
 
   return (
       <div ref={sunRef} className="vfx-ambiance" style={{
