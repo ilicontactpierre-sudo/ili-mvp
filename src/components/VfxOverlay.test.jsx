@@ -29,9 +29,10 @@ const LAYERS = ['brouillard', 'feu', 'pluie', 'neige', 'sous l’eau', 'soleil']
 
 // Empreintes de l'ancien VfxOverlay.jsx (commit 689f019), calque par calque.
 // Étape 2 (30/11/2026) : pluie et neige du labo, nouvelles empreintes (les 4 autres
+// sont inchangées). Étape 3 : brouillard du labo, nouvelle empreinte (les 5 autres
 // sont inchangées).
 const EXPECTED = {
-  brouillard:   'f90eddbd0e8f93e1',
+  brouillard:   'dc16c951bf58d8cd',
   feu:          'ec4d4b4ec18613f2',
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
@@ -74,7 +75,7 @@ describe('structure', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
     expect(z).toEqual([9500, 9400, 9300, 9200, 9100, 9000])
-    for (const i of [0, 1, 4, 5]) {
+    for (const i of [1, 4, 5]) {
       expect(layers[i]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
     }
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
@@ -82,14 +83,17 @@ describe('structure', () => {
     for (const i of [2, 3]) {
       expect(layers[i]).toBe(`<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:${z[i]};pointer-events:none;overflow:hidden"><div class="vfx-text-band" style="position:absolute;inset:0"></div></div>`)
     }
+    // Brouillard (étape 3) : calque toujours là, vide tant qu'aucun effet ne tourne ; pas
+    // de bande CSS (la simulation protège le texte elle-même).
+    expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
     expect(layers[4]).toContain('id="uw-water-filter"')
     expect(layers[5]).toContain('id="sun-disk"')
   })
-  test('thème clair : le brouillard prend la couleur foncée', () => {
-    vi.stubGlobal('localStorage', { getItem: () => '{"isDark":false}' })
-    const fog = splitLayers(render('fog', 'léger')).layers[0]
-    expect(fog).toContain('rgba(40,35,30,0.62)')
-    expect(fog).not.toContain('rgba(255,255,255,0.62)')
+  test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
+    for (const theme of THEMES) {
+      vi.stubGlobal('localStorage', { getItem: () => theme })
+      expect(splitLayers(render('fog', 'léger')).layers[0]).toBe(splitLayers(render(null, null)).layers[0])
+    }
   })
   test('le feu change avec le mode (durées d’animation)', () => {
     const fire = (m) => splitLayers(render('fire', m)).layers[1]
@@ -113,7 +117,6 @@ describe('gardes (lecture du code)', () => {
   })
   test('les effets se relancent sur les mêmes changements qu’avant', () => {
     const deps = (f) => [...lire(`./vfx/${f}`).matchAll(/\n {2}\}, \[([^\]]*)\]\)/g)].map((m) => m[1])
-    expect(deps('FogLayer.jsx')).toEqual(['activeType, activeMode'])
     expect(deps('FireLayer.jsx')).toEqual(['activeType, activeMode'])
     // getSize ne change pas (sauf entrée / sortie du panneau de l'admin) : il ne relance rien.
     expect(deps('UnderwaterLayer.jsx')).toEqual(['activeType, activeMode'])
@@ -125,7 +128,13 @@ describe('gardes (lecture du code)', () => {
       expect(src).toContain(`useParticleEffect({ type: '${type}', create: ${create}, activeType, activeMode, hostRef })`)
       expect(src).toContain('<div ref={hostRef} className="vfx-text-band" style={{ position: \'absolute\', inset: 0 }} />')
     }
+    // Brouillard (étape 3) : même branchement, sans bande CSS.
+    const fog = lire('./vfx/FogLayer.jsx')
+    expect(fog).toContain("useParticleEffect({ type: 'fog', create: createFog, activeType, activeMode, hostRef, textBand: false })")
+    expect(fog).toContain("<div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />")
+    expect(fog).not.toContain('vfx-text-band')
     const hook = lire('./vfx/useParticleEffect.js')
+    expect(hook).toContain('if (withBand) applyTextBand(hostRef.current, textBand(r))')
     expect(hook).toContain('inst.end()')                            // fin de bloc : arrêt naturel
     expect(hook).toContain('for (const inst of [...live]) inst.kill()') // on quitte : tout retiré
     expect(hook).toContain('&& !v.moinsEffets)')                    // pas de geste avec Moins d'effets
@@ -152,6 +161,23 @@ describe('gardes (lecture du code)', () => {
     expect(src).toContain("import VfxOverlay from './VfxOverlay'")
     expect(src).toContain('activeType={activeAmbianceTrack?.type ?? null}')
     expect(src).toContain('activeMode={activeAmbianceTrack?.mode ?? null}')
+  })
+})
+
+describe('branchements de l’étape 3 : position actuelle du texte (brouillard)', () => {
+  const lire = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+  test('StoryReader donne le texte lu à sa position actuelle, VfxOverlay le passe aux effets', () => {
+    const reader = lire('./StoryReader.jsx')
+    expect(reader).toContain('getLiveRect: getVfxFocusLiveRect,')
+    expect(reader).toContain('}), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect])')
+    const ov = lire('./VfxOverlay.jsx')
+    expect(ov).toContain('const getFocusLiveFrameRect = useCallback(() => rectIn(probeRef.current, getLiveRect?.()), [getLiveRect])')
+    expect(ov).toContain('focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect,')
+    const hook = lire('./vfx/useParticleEffect.js')
+    for (const l of ['getLiveRect: () => vfxRef.current.getFocusLiveFrameRect?.() ?? null,',
+      'getSettledRect: () => vfxRef.current.getFocusFrameRect?.() ?? null,',
+      'getIndex: () => vfxRef.current.focus?.index ?? null,',
+      'textLength: () => vfxRef.current.focus?.textLength ?? 0,']) expect(hook).toContain(l)
   })
 })
 

@@ -3,12 +3,12 @@
 // Étape 0 du chantier des effets (30/11/2026) : valeurs recopiées À L'IDENTIQUE de
 // l'ancien VfxOverlay.jsx (un seul fichier de 881 lignes). Rien n'a changé à l'écran.
 // Étape 2 : pluie et neige remplacées par celles du laboratoire.
+// Étape 3 : brouillard remplacé par celui du laboratoire (simulation fluide).
 // Chaque fonction renvoie un objet neuf : un effet peut le lire sans risquer de
 // modifier le tableau de référence.
 
 // ── Durées des fondus (ms) ──
-export const FOG_OPACITY   = { léger: 0.18, dense: 0.55, épais: 0.75 }
-export const FADE_IN       = 6000
+export const FADE_IN       = 6000   // brouillard (labo, étape 3 : inchangé)
 export const FADE_OUT      = 7000
 export const FIRE_FADE_IN  = 2500
 export const FIRE_FADE_OUT = 3500
@@ -25,14 +25,46 @@ export const SUN_FADE_OUT  = 10000
 export const EASE       = 'cubic-bezier(0.37, 0, 0.63, 1)'
 export const UW_EASE_IN = 'cubic-bezier(0.25, 0, 0.35, 1)'
 
-// ── Brouillard : opacité visée selon le mode (léger par défaut) ──
-export function fogTargetOpacity(mode) {
-  return FOG_OPACITY[mode] ?? FOG_OPACITY['léger']
+// ── Brouillard (étape 3, 30/11/2026 : réglages du laboratoire, version 1795623183-ae00) ──
+// Simulation fluide (vfx/fog.js). dens : densité de la brume de fond ; op : opacité finale.
+// Ces valeurs sont celles du labo (validées par Pierre) : à baisser ici si le brouillard
+// de Brooklyn paraît trop présent (avant l'étape 3, « léger » était à 0,18).
+const FOG = {
+  léger: { dens: 0.55, op: 0.62 },
+  dense: { dens: 0.8,  op: 0.8 },
+  épais: { dens: 1.05, op: 0.92 },
+}
+export function fogConfig(mode) {
+  return { ...(FOG[mode] ?? FOG['léger']) } // mode inconnu : léger (comme avant)
+}
+// Réglages de la simulation (curseurs du labo) : amortissement, tourbillons, force du
+// passage, sillage, retour au calme, mouvement de fond, retour sur le texte, chasse.
+export const FOG_PARAMS = { damp: 0.8, curl: 18, force: 1, cut: 0.3, relax: 0.22, amb: 1, slow: 0.18, chase: 1.6 }
+// Grilles : air 64 cases de large, brume 168 (hauteur selon le cadre).
+export const FOG_GRID = { air: 64, mist: 168 }
+// Calculs de pression par image (18 dans le labo) ; « Moins d'effets » : 10.
+export const FOG_JACOBI = 18
+export const FOG_JACOBI_MOINS = 10
+// « Moins d'effets » (labo) : remous 40 %, tourbillons 40 %, la phrase ne pousse plus
+// l'air, chasse 30 %, geste 30 % (+ l'atténuation CSS habituelle des ambiances).
+export const FOG_MOINS = { amb: 0.4, curl: 0.4, chase: 0.3, gesture: 0.3 }
+// Couleur de la brume (0 à 1) : claire en thème sombre, gris moyen en thème clair.
+export function fogColor(isDark) {
+  return isDark ? [0.8, 0.83, 0.86] : [0.68, 0.71, 0.74]
 }
 
-// ── Brouillard : couleur des nappes (blanc en thème sombre, brun très foncé en clair) ──
-export function fogRgb(isDark) {
-  return isDark ? '255,255,255' : '40,35,30'
+// ── Brouillard de secours (WebGL2 absent ou perdu) : nappes du labo (`fogB`) ──
+// L : nombre de nappes ; op : opacité ; veil : voile uniforme.
+const FOG_FALLBACK = {
+  léger: { L: 2, op: 0.55, veil: 0 },
+  dense: { L: 3, op: 0.8,  veil: 0.1 },
+  épais: { L: 3, op: 0.95, veil: 0.28 },
+}
+export function fogFallbackConfig(mode) {
+  return { ...(FOG_FALLBACK[mode] ?? FOG_FALLBACK['léger']) }
+}
+export function fogFallbackRgb(isDark) {
+  return isDark ? [214, 220, 226] : [150, 158, 166]
 }
 
 // ── Pluie (étape 2, 30/11/2026 : réglages du laboratoire, version 1795623183-ae00) ──

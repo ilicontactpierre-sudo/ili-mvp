@@ -521,13 +521,22 @@ useEffect(() => {
     const currentY = parseTranslateY(getComputedStyle(track).transform)
     return settledRect(r, currentY, translateY, displayScale(r.width, inner.offsetWidth))
   }, [chapterMode, currentIndex, translateY])
+  // Étape 3 (brouillard) : le même cadre, à sa position ACTUELLE (pendant le défilement).
+  const getVfxFocusLiveRect = useCallback(() => {
+    const el = chapterMode === 'focused'
+      ? chapterFloatRef.current?.querySelector('.story-reader__chapter-float-text')
+      : segmentRefs.current[currentIndex]?.querySelector('.story-reader__segment-inner')
+    const r = el?.getBoundingClientRect()
+    return r && r.width && r.height ? r : null
+  }, [chapterMode, currentIndex])
   const vfxFocusSegment = finalSegments[currentIndex]
   const vfxFocus = useMemo(() => ({
     index: currentIndex,
     segmentId: vfxFocusSegment?.id ?? null,
     textLength: vfxFocusSegment?.text?.length ?? 0,
     getRect: getVfxFocusRect,
-  }), [currentIndex, vfxFocusSegment, getVfxFocusRect])
+    getLiveRect: getVfxFocusLiveRect,
+  }), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect])
 
   // ── Overlay flash plein écran + transitions de segment pause ──
   const flashOverlayRef = useRef(null)

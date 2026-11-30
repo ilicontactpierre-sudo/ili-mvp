@@ -21,10 +21,13 @@
 //     effet sur son propre conteneur fixe (jamais sur les calques d'origine) ;
 //   - moinsEffets : « Moins d'effets » lu en direct ;
 //   - ambiances : toutes les ambiances actives (une seule est jouée, comme avant).
+//   - getFocusLiveFrameRect() (étape 3) : cadre du texte lu à sa position ACTUELLE.
 // `framed` (panneau partagé de l'admin) : les ambiances d'origine prennent la taille du
 // panneau au lieu de celle de la fenêtre.
 // Étape 2 (30/11/2026) : pluie et neige du laboratoire (vfx/rain.js, vfx/snow.js) ; elles
 // ont leur propre boucle, qui s'arrête vraiment quand l'app est cachée.
+// Étape 3 (30/11/2026) : brouillard fluide du laboratoire (vfx/fog.js), WebGL2, avec
+// version de secours (vfx/fogFallback.js).
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
@@ -68,11 +71,14 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
   const getRect = focus?.getRect
   const getFocusFrameRect = useCallback(() => rectIn(probeRef.current, getRect?.()), [getRect])
   const getFocusBackdropRect = useCallback(() => rectIn(backdropHost, getRect?.()), [getRect, backdropHost])
+  // Étape 3 : position ACTUELLE du texte lu (pendant le défilement), pour le brouillard.
+  const getLiveRect = focus?.getLiveRect
+  const getFocusLiveFrameRect = useCallback(() => rectIn(probeRef.current, getLiveRect?.()), [getLiveRect])
 
   const vfx = useMemo(() => ({
-    focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, getFrameSize, isDark,
+    focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect, backdropHost, frame, getFrameSize, isDark,
     blend: blendModeFor(isDark), moinsEffets, ambiances, framed,
-  }), [focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, getFrameSize, isDark, moinsEffets, ambiances, framed])
+  }), [focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect, backdropHost, frame, getFrameSize, isDark, moinsEffets, ambiances, framed])
 
   const props = { activeType, activeMode, isDark }
 

@@ -371,3 +371,19 @@ html.ili-moins-effets .vfx-ambiance > * {
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 290px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-a) - 150px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-a) - 30px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-b) + 40px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-b) + 160px), #000 calc(var(--vfx-band-b) + 300px));
   mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 290px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-a) - 150px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-a) - 30px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-b) + 40px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-b) + 160px), #000 calc(var(--vfx-band-b) + 300px));
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   BROUILLARD DE SECOURS (étape 3, 30/11/2026) — vfx/fogFallback.js
+   Nappes du laboratoire (`fogB`), si WebGL2 manque ou se perd.
+   ══════════════════════════════════════════════════════════════════════ */
+.vfx-fog-sheet {
+  position: absolute;
+  left: 0;
+  top: -15%;
+  height: 130%;
+  background-repeat: repeat;
+  will-change: transform;
+}
+@keyframes vfx-fog-drift-l { from { transform: translate3d(0, 0, 0) } to { transform: translate3d(calc(-1 * var(--s)), 0, 0) } }
+@keyframes vfx-fog-drift-r { from { transform: translate3d(calc(-1 * var(--s)), 0, 0) } to { transform: translate3d(0, 0, 0) } }
+@keyframes vfx-fog-bob { from { transform: translate3d(0, -14px, 0) } to { transform: translate3d(0, 16px, 0) } }

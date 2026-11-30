@@ -60,7 +60,8 @@ export default function VfxDebug() {
         `\ncadre ${f.width}×${f.height} · netteté ${f.dpr}${vfx.framed ? ' · panneau' : ''}` +
         `\nmélange ${vfx.blend === 'screen' ? 'écran' : 'produit'} · moins d'effets ${vfx.moinsEffets ? 'oui' : 'non'}` +
         `\n${s.fps} img/s · pauses ${pauses}` +
-        `\nambiances ${n ? vfx.ambiances.map(a => `${a.type} ${a.mode ?? ''}`.trim()).join(' + ') : 'aucune'}${n > 1 ? ' (seule la 1re joue)' : ''}`
+        `\nambiances ${n ? vfx.ambiances.map(a => `${a.type} ${a.mode ?? ''}`.trim()).join(' + ') : 'aucune'}${n > 1 ? ' (seule la 1re joue)' : ''}` +
+        [...document.querySelectorAll('[data-vfx-info]')].map(el => `\n${el.dataset.vfxInfo}`).join('')
     }
   }, true)
 

@@ -8,6 +8,9 @@
 // - Changement de taille du cadre (rotation…) : les toiles se recalculent.
 // - Changement de segment : bande « texte protégé » recalée sur le texte, et geste
 //   (1 à 3 bouffées autour de la phrase), sauf avec « Moins d'effets ».
+// - Étape 3 (brouillard) : `textBand: false` ne pose pas la bande CSS (le brouillard
+//   protège le texte par sa simulation) ; chaque effet reçoit aussi la position ACTUELLE
+//   du texte lu, sa position finale, le segment lu et la longueur de la phrase.
 import { useEffect, useRef } from 'react'
 import { useVfx } from './hooks'
 import { makeGesture, textBoxFromRect } from './gesture'
@@ -17,7 +20,7 @@ import { applyTextBand, textBand } from './textBand'
 // défilement à l'image suivante, puis se redessine.
 const SETTLE_FRAMES = 3
 
-export function useParticleEffect({ type, create, activeType, activeMode, hostRef }) {
+export function useParticleEffect({ type, create, activeType, activeMode, hostRef, textBand: withBand = true }) {
   const vfx = useVfx()
   const vfxRef = useRef(vfx)
   const liveRef = useRef(null)   // effets en cours (dont ceux qui s'arrêtent)
@@ -42,6 +45,10 @@ export function useParticleEffect({ type, create, activeType, activeMode, hostRe
       isDark: () => vfxRef.current.isDark,
       moins: () => vfxRef.current.moinsEffets,
       onDone: () => live.delete(inst),
+      getLiveRect: () => vfxRef.current.getFocusLiveFrameRect?.() ?? null,
+      getSettledRect: () => vfxRef.current.getFocusFrameRect?.() ?? null,
+      getIndex: () => vfxRef.current.focus?.index ?? null,
+      textLength: () => vfxRef.current.focus?.textLength ?? 0,
     })
     live.add(inst)
     curRef.current = inst
@@ -78,7 +85,7 @@ export function useParticleEffect({ type, create, activeType, activeMode, hostRe
       if (--left > 0) { raf = requestAnimationFrame(run); return }
       const v = vfxRef.current
       const r = v.getFocusFrameRect()
-      applyTextBand(hostRef.current, textBand(r))
+      if (withBand) applyTextBand(hostRef.current, textBand(r))
       const inst = curRef.current
       if (inst && r && prev != null && index != null && index !== prev && !v.moinsEffets) {
         const dy = -Math.sign(index - prev) // on avance : le texte monte
@@ -87,5 +94,5 @@ export function useParticleEffect({ type, create, activeType, activeMode, hostRe
     }
     raf = requestAnimationFrame(run)
     return () => cancelAnimationFrame(raf)
-  }, [index, active, frame, hostRef])
+  }, [index, active, frame, hostRef, withBand])
 }

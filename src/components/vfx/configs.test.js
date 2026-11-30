@@ -3,9 +3,10 @@
 // nouvelle neige…) doit modifier le test correspondant, pas le supprimer.
 import { describe, expect, test } from 'vitest'
 import {
-  FOG_OPACITY, FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
+  FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
-  EASE, UW_EASE_IN, fogTargetOpacity, fogRgb, rainConfig, snowConfig, sunConfig,
+  EASE, UW_EASE_IN, fogConfig, fogColor, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
+  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, fireConfig,
 } from './configs'
@@ -20,18 +21,33 @@ describe('durées et courbes des fondus', () => {
   })
 })
 
-describe('brouillard', () => {
-  test('opacité par mode, léger par défaut', () => {
-    expect(FOG_OPACITY).toEqual({ léger: 0.18, dense: 0.55, épais: 0.75 })
-    expect(fogTargetOpacity('léger')).toBe(0.18)
-    expect(fogTargetOpacity('dense')).toBe(0.55)
-    expect(fogTargetOpacity('épais')).toBe(0.75)
-    expect(fogTargetOpacity(null)).toBe(0.18)
-    expect(fogTargetOpacity('inconnu')).toBe(0.18)
+describe('brouillard (laboratoire, étape 3)', () => {
+  test('densité et opacité par mode, léger par défaut', () => {
+    expect(fogConfig('léger')).toEqual({ dens: 0.55, op: 0.62 })
+    expect(fogConfig('dense')).toEqual({ dens: 0.8, op: 0.8 })
+    expect(fogConfig('épais')).toEqual({ dens: 1.05, op: 0.92 })
+    expect(fogConfig(null)).toEqual(fogConfig('léger'))
+    expect(fogConfig('inconnu')).toEqual(fogConfig('léger'))
+    const a = fogConfig('dense'); a.op = 0
+    expect(fogConfig('dense').op).toBe(0.8) // objet neuf à chaque appel
+  })
+  test('réglages de la simulation (curseurs du labo)', () => {
+    expect(FOG_PARAMS).toEqual({ damp: 0.8, curl: 18, force: 1, cut: 0.3, relax: 0.22, amb: 1, slow: 0.18, chase: 1.6 })
+    expect(FOG_GRID).toEqual({ air: 64, mist: 168 })
+    expect([FOG_JACOBI, FOG_JACOBI_MOINS]).toEqual([18, 10])
+    expect(FOG_MOINS).toEqual({ amb: 0.4, curl: 0.4, chase: 0.3, gesture: 0.3 })
   })
   test('couleur selon le thème', () => {
-    expect(fogRgb(true)).toBe('255,255,255')
-    expect(fogRgb(false)).toBe('40,35,30')
+    expect(fogColor(true)).toEqual([0.8, 0.83, 0.86])
+    expect(fogColor(false)).toEqual([0.68, 0.71, 0.74])
+  })
+  test('secours : nappes du labo', () => {
+    expect(fogFallbackConfig('léger')).toEqual({ L: 2, op: 0.55, veil: 0 })
+    expect(fogFallbackConfig('dense')).toEqual({ L: 3, op: 0.8, veil: 0.1 })
+    expect(fogFallbackConfig('épais')).toEqual({ L: 3, op: 0.95, veil: 0.28 })
+    expect(fogFallbackConfig('x')).toEqual(fogFallbackConfig('léger'))
+    expect(fogFallbackRgb(true)).toEqual([214, 220, 226])
+    expect(fogFallbackRgb(false)).toEqual([150, 158, 166])
   })
 })
 
