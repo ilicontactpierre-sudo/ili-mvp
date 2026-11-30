@@ -115,7 +115,10 @@ describe('Moins d’effets : ce que retirent les styles (vfx.css)', () => {
 
 describe('Moins d’effets : branchements', () => {
   it('les 6 couches d’ambiance portent la classe vfx-ambiance', () => {
-    const src = lire('../components/VfxOverlay.jsx')
+    // Depuis le 30/11/2026 (étape 0 des effets), chaque couche vit dans son fichier :
+    // on lit VfxOverlay.jsx ET les 6 fichiers de components/vfx/ (accord de Pierre).
+    const src = ['../components/VfxOverlay.jsx', ...['FogLayer', 'FireLayer', 'RainLayer', 'SnowLayer', 'UnderwaterLayer', 'SunLayer']
+      .map((n) => `../components/vfx/${n}.jsx`)].map(lire).join('\n')
     for (const r of ['fogRef', 'fireRef', 'rainRef', 'snowRef', 'uwRef', 'sunRef']) {
       expect(src).toContain(`<div ref={${r}} className="vfx-ambiance" style={{`)
     }
