@@ -236,9 +236,11 @@ describe('brouillard WebGL2', () => {
     let dark = true
     createFog(fogOpts(f, { isDark: () => dark }))
     f.advance(1000 / 60)
+    expect(last(gl, 'show').u.uOp).toBe(0.62)
     dark = false
     f.advance(1000 / 60)
-    expect(last(gl, 'show').u.uCol).toEqual([0.68, 0.71, 0.74])
+    expect(last(gl, 'show').u.uCol).toEqual([0.42, 0.45, 0.49])
+    expect(last(gl, 'show').u.uOp).toBeCloseTo(0.93, 9) // thème clair : plus épais (choix D)
   })
 
   test('« Moins d’effets » en direct : remous et tourbillons à 40 %, plus de poussée, chasse à 30 %, 10 calculs de pression', () => {

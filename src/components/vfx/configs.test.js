@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import {
   FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
-  EASE, UW_EASE_IN, fogConfig, fogColor, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
+  EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
   FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, fireConfig,
@@ -39,7 +39,17 @@ describe('brouillard (laboratoire, étape 3)', () => {
   })
   test('couleur selon le thème', () => {
     expect(fogColor(true)).toEqual([0.8, 0.83, 0.86])
-    expect(fogColor(false)).toEqual([0.68, 0.71, 0.74])
+    expect(fogColor(false)).toEqual([0.42, 0.45, 0.49]) // étape 3 bis (choix D)
+    expect(FOG_LIGHT_RGB).toEqual([0.42, 0.45, 0.49])
+    fogColor(false)[0] = 1
+    expect(FOG_LIGHT_RGB[0]).toBe(0.42) // copie à chaque appel
+  })
+  test('épaisseur : inchangée en sombre, × 1,5 en clair, jamais au-delà de 1', () => {
+    expect(FOG_LIGHT_THICKNESS).toBe(1.5)
+    expect(fogOpacity(0.62, true)).toBe(0.62)
+    expect(fogOpacity(0.62, false)).toBeCloseTo(0.93, 9)
+    expect(fogOpacity(0.8, false)).toBe(1)
+    expect(fogOpacity(0.92, false)).toBe(1)
   })
   test('secours : nappes du labo', () => {
     expect(fogFallbackConfig('léger')).toEqual({ L: 2, op: 0.55, veil: 0 })

@@ -48,9 +48,17 @@ export const FOG_JACOBI_MOINS = 10
 // « Moins d'effets » (labo) : remous 40 %, tourbillons 40 %, la phrase ne pousse plus
 // l'air, chasse 30 %, geste 30 % (+ l'atténuation CSS habituelle des ambiances).
 export const FOG_MOINS = { amb: 0.4, curl: 0.4, chase: 0.3, gesture: 0.3 }
-// Couleur de la brume (0 à 1) : claire en thème sombre, gris moyen en thème clair.
+// Couleur de la brume (0 à 1) : claire en thème sombre, gris foncé en thème clair.
+// Étape 3 bis (30/11/2026, choix « D » de Pierre) : en thème clair, la brume du labo
+// (gris 0,68) ne se voyait presque pas ; elle est plus foncée ET plus épaisse.
+// Le thème sombre est inchangé.
+export const FOG_LIGHT_RGB = [0.42, 0.45, 0.49]   // thème clair (labo : 0,68 / 0,71 / 0,74)
+export const FOG_LIGHT_THICKNESS = 1.5            // épaisseur en thème clair (× opacité, plafonnée à 1)
 export function fogColor(isDark) {
-  return isDark ? [0.8, 0.83, 0.86] : [0.68, 0.71, 0.74]
+  return isDark ? [0.8, 0.83, 0.86] : [...FOG_LIGHT_RGB]
+}
+export function fogOpacity(op, isDark) {
+  return isDark ? op : Math.min(1, op * FOG_LIGHT_THICKNESS)
 }
 
 // ── Brouillard de secours (WebGL2 absent ou perdu) : nappes du labo (`fogB`) ──

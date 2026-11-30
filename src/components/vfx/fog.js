@@ -18,7 +18,7 @@
 //  - « Moins d'effets » en direct (voir FOG_MOINS) ;
 //  - version de secours (vfx/fogFallback.js) si WebGL2 manque, refuse de démarrer, ou se
 //    perd en cours de lecture : jamais d'écran vide.
-import { EASE, FADE_IN, FADE_OUT, FOG_GRID, FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, FOG_PARAMS, fogColor, fogConfig } from './configs'
+import { EASE, FADE_IN, FADE_OUT, FOG_GRID, FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, FOG_PARAMS, fogColor, fogConfig, fogOpacity } from './configs'
 import { FOG_HEAD, FOG_PROGRAMS, FOG_VERTEX } from './fogShaders'
 import { createFogFallback } from './fogFallback'
 import { createLoop } from './loop'
@@ -271,7 +271,7 @@ export function createFog(args) {
     const dt = fogDt(dtMs)
     time += dt
     if (gov.tick(now, dtMs)) { if (sim.resize(sim.size.W, sim.size.H, FOG_QUALITY[gov.level].mist)) fitCanvas(); else info() }
-    const lo = moins()
+    const lo = moins(), dark = isDark()
     const { W, H, SH } = sim.size
     // La ligne lue = la « main » qui traverse la brume. Nouveau segment : l'élément lu
     // change, la mesure de vitesse repart de zéro (pas de faux mouvement).
@@ -297,7 +297,7 @@ export function createFog(args) {
       chase: lo ? FOG_MOINS.chase : FOG_PARAMS.chase,
       curl: FOG_PARAMS.curl * (lo ? FOG_MOINS.curl : 1) * 0.6,
       jacobi: jacobi(), damp: FOG_PARAMS.damp, relax: FOG_PARAMS.relax, slow: FOG_PARAMS.slow,
-      cut: FOG_PARAMS.cut + 0.8, dens: conf.dens, col: fogColor(isDark()), op: conf.op,
+      cut: FOG_PARAMS.cut + 0.8, dens: conf.dens, col: fogColor(dark), op: fogOpacity(conf.op, dark),
     })
   }, env.loop)
 
