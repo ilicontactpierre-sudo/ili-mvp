@@ -1,8 +1,8 @@
-// Bande « texte protégé » (pluie, neige) — reprise du laboratoire (masque #fx.mask.protect).
+// Bande « texte protégé » (pluie, neige) — reprise du laboratoire (masque #fx.mask.protect),
+// adoucie à la demande de Pierre (étape 2 bis, 30/11/2026).
 //
-// L'effet est atténué à 30 % sur la hauteur du texte lu, avec des bords progressifs
-// (pleine force 170 px au-dessus, atténué à partir de 60 px au-dessus ; atténué jusqu'à
-// 70 px en dessous, pleine force à 190 px). La bande suit le texte en 0,7 s.
+// L'effet reste présent sur le texte lu (55 % de sa force) et revient progressivement à
+// pleine force sur environ 260 px de chaque côté. La bande suit le texte en 0,7 s.
 // Le masque lui-même est en CSS (styles/vfx.css, classe .vfx-text-band) ; ici, seulement
 // le calcul des deux bornes.
 //

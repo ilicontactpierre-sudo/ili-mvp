@@ -131,10 +131,12 @@ describe('gardes (lecture du code)', () => {
     expect(hook).toContain('&& !v.moinsEffets)')                    // pas de geste avec Moins d'effets
     expect(hook).toContain('for (const old of ending.slice(0, -1)) old.kill()') // deux effets au plus
   })
-  test('bande « texte protégé » (étape 2) : masque du labo, atténué à 30 %, suit le texte en 0,7 s', () => {
+  test('bande « texte protégé » (étape 2 bis) : effet à 55 % sur le texte, transition douce, suit le texte en 0,7 s', () => {
     const css = lire('../styles/vfx.css')
     const band = css.slice(css.indexOf('.vfx-text-band {'))
-    const g = 'linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));'
+    expect(band).toContain('--vfx-band-min: 0.55;')
+    expect(band).toContain('--vfx-band-mid: 0.78;')
+    const g = 'linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 290px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-a) - 150px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-a) - 30px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-b) + 40px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-b) + 160px), #000 calc(var(--vfx-band-b) + 300px));'
     expect(band).toContain('-webkit-mask-image: ' + g)
     expect(band).toContain('  mask-image: ' + g)
     expect(band).toContain('transition: --vfx-band-a 0.7s cubic-bezier(0.1, 0, 0.1, 1), --vfx-band-b 0.7s cubic-bezier(0.1, 0, 0.1, 1);')

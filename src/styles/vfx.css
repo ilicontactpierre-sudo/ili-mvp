@@ -355,14 +355,19 @@ html.ili-moins-effets .vfx-ambiance > * {
 
 /* ----------------------------------------------------------
    « TEXTE PROTÉGÉ » — pluie et neige (étape 2 des effets, 30/11/2026)
-   Repris du laboratoire : l'effet tombe à 30 % sur la hauteur du texte lu, avec des
-   bords progressifs ; la bande suit le texte en 0,7 s. Les bornes sont posées par
-   components/vfx/textBand.js. Par défaut (bornes très haut), rien n'est atténué.
+   Repris du laboratoire, puis adouci à la demande de Pierre (étape 2 bis) : l'effet
+   reste PRÉSENT sur le texte lu (55 % de sa force, au lieu de 30 %), et revient à
+   pleine force progressivement, sur environ 260 px de chaque côté (au lieu de 110 à
+   120 px), en passant par un palier à 78 %. La bande suit le texte en 0,7 s.
+   Les bornes sont posées par components/vfx/textBand.js. Par défaut (bornes très haut),
+   rien n'est atténué. Réglages : --vfx-band-min (force sur le texte) et --vfx-band-mid.
    ---------------------------------------------------------- */
 @property --vfx-band-a { syntax: '<length>'; inherits: false; initial-value: -2000px; }
 @property --vfx-band-b { syntax: '<length>'; inherits: false; initial-value: -2000px; }
 .vfx-text-band {
+  --vfx-band-min: 0.55;
+  --vfx-band-mid: 0.78;
   transition: --vfx-band-a 0.7s cubic-bezier(0.1, 0, 0.1, 1), --vfx-band-b 0.7s cubic-bezier(0.1, 0, 0.1, 1);
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));
-  mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 290px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-a) - 150px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-a) - 30px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-b) + 40px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-b) + 160px), #000 calc(var(--vfx-band-b) + 300px));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 290px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-a) - 150px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-a) - 30px), rgba(0, 0, 0, var(--vfx-band-min)) calc(var(--vfx-band-b) + 40px), rgba(0, 0, 0, var(--vfx-band-mid)) calc(var(--vfx-band-b) + 160px), #000 calc(var(--vfx-band-b) + 300px));
 }
