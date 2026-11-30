@@ -507,6 +507,10 @@ describe('brouillard de secours (jamais d’écran vide)', () => {
     const w = f.host.children[0]
     expect(w.style.opacity).toBe('0.8')
     expect(w.style.transition).toBe('opacity 6000ms cubic-bezier(0.37, 0, 0.63, 1)')
+    // thème clair (étape 3 ter) : plus épais, comme la simulation ; sombre inchangé ci-dessus
+    const clair = setup({ webgl: false })
+    createFogFallback({ host: clair.f.host, mode: 'léger', size: SIZE, isDark: () => false, moins: () => false, env: clair.f.env })
+    expect(Number(clair.f.host.children[0].style.opacity)).toBeCloseTo(0.825, 9)
     expect(w.children[0].style.cssText).toContain('transform:translateY(10%);') // les nappes montent en place
     fog.react()
     const movers = w.children[0].children.filter(c => c.children.length).map(c => c.children[0])

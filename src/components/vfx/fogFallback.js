@@ -8,7 +8,7 @@
 // démarrage (une seule nappe, pas de balancement, glissement plus lent) ; la bande CSS
 // du labo (« sillage ») est abandonnée pour le brouillard (décision du 22/11) ; seul
 // l'entraînement des nappes au changement de segment est gardé.
-import { EASE, FADE_IN, FADE_OUT, fogFallbackConfig, fogFallbackRgb } from './configs'
+import { EASE, FADE_IN, FADE_OUT, fogFallbackConfig, fogFallbackRgb, fogOpacity } from './configs'
 
 // Générateur pseudo-aléatoire du labo (même texture à chaque fois).
 export function lcg(seed) {
@@ -114,7 +114,7 @@ export function createFogFallback({ host, mode, size, isDark, moins, onDone, fad
   // Fondu d'entrée : les nappes montent doucement en place.
   void wrap.offsetHeight
   wrap.style.transition = `opacity ${fadeMs}ms ${EASE}`
-  wrap.style.opacity = String(conf.op)
+  wrap.style.opacity = String(fogOpacity(conf.op, dark)) // thème clair : plus épais (choix D)
   inner.style.transform = 'translateY(0)'
 
   let stopping = false, done = false, timer = null

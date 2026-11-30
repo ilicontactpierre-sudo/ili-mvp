@@ -57,7 +57,7 @@ describe('brouillard (laboratoire, étape 3)', () => {
     expect(fogFallbackConfig('épais')).toEqual({ L: 3, op: 0.95, veil: 0.28 })
     expect(fogFallbackConfig('x')).toEqual(fogFallbackConfig('léger'))
     expect(fogFallbackRgb(true)).toEqual([214, 220, 226])
-    expect(fogFallbackRgb(false)).toEqual([150, 158, 166])
+    expect(fogFallbackRgb(false)).toEqual([107, 115, 125]) // étape 3 ter : choix D (avant : 150 / 158 / 166)
   })
 })
 

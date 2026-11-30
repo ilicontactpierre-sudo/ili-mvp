@@ -71,8 +71,10 @@ const FOG_FALLBACK = {
 export function fogFallbackConfig(mode) {
   return { ...(FOG_FALLBACK[mode] ?? FOG_FALLBACK['léger']) }
 }
+// Étape 3 ter (30/11/2026) : en thème clair, même choix « D » que la simulation (couleur
+// FOG_LIGHT_RGB, épaisseur × FOG_LIGHT_THICKNESS via fogOpacity) ; sombre inchangé.
 export function fogFallbackRgb(isDark) {
-  return isDark ? [214, 220, 226] : [150, 158, 166]
+  return isDark ? [214, 220, 226] : FOG_LIGHT_RGB.map(v => Math.round(v * 255))
 }
 
 // ── Pluie (étape 2, 30/11/2026 : réglages du laboratoire, version 1795623183-ae00) ──
