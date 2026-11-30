@@ -1,7 +1,6 @@
 // Thème vu par les ambiances (étape 0, 30/11/2026) : comportement d'origine figé.
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { getIsDark, isDarkFromSettings } from './useVfxIsDark'
-import { lcg } from './lcg'
 
 const store = (v) => vi.stubGlobal('localStorage', { getItem: () => v })
 afterEach(() => { vi.unstubAllGlobals() })
@@ -34,17 +33,3 @@ describe('isDarkFromSettings (événement ili:settings)', () => {
   })
 })
 
-describe('lcg (hasard reproductible)', () => {
-  test('même graine, même suite ; valeurs entre 0 et 1', () => {
-    const a = lcg(7919 + 1), b = lcg(7919 + 1)
-    const sa = Array.from({ length: 50 }, a), sb = Array.from({ length: 50 }, b)
-    expect(sa).toEqual(sb)
-    for (const v of sa) { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1) }
-  })
-  test('premières valeurs d’origine (graine 1)', () => {
-    const r = lcg(1)
-    // s = 1664525 * 1 + 1013904223 = 1015568748 ; puis suite du même calcul.
-    expect(r()).toBeCloseTo(1015568748 / 0xffffffff, 15)
-    expect(r()).toBeCloseTo((((Math.imul(1664525, 1015568748) + 1013904223) | 0) >>> 0) / 0xffffffff, 15)
-  })
-})

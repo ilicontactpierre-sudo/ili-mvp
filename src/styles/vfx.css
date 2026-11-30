@@ -352,3 +352,17 @@ html.ili-moins-effets .vfx-flash-overlay {
 html.ili-moins-effets .vfx-ambiance > * {
   opacity: 0.35;
 }
+
+/* ----------------------------------------------------------
+   « TEXTE PROTÉGÉ » — pluie et neige (étape 2 des effets, 30/11/2026)
+   Repris du laboratoire : l'effet tombe à 30 % sur la hauteur du texte lu, avec des
+   bords progressifs ; la bande suit le texte en 0,7 s. Les bornes sont posées par
+   components/vfx/textBand.js. Par défaut (bornes très haut), rien n'est atténué.
+   ---------------------------------------------------------- */
+@property --vfx-band-a { syntax: '<length>'; inherits: false; initial-value: -2000px; }
+@property --vfx-band-b { syntax: '<length>'; inherits: false; initial-value: -2000px; }
+.vfx-text-band {
+  transition: --vfx-band-a 0.7s cubic-bezier(0.1, 0, 0.1, 1), --vfx-band-b 0.7s cubic-bezier(0.1, 0, 0.1, 1);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));
+  mask-image: linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));
+}

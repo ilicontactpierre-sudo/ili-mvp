@@ -28,11 +28,13 @@ const THEMES = [null, '{"isDark":true}', '{"isDark":false}']
 const LAYERS = ['brouillard', 'feu', 'pluie', 'neige', 'sous l’eau', 'soleil']
 
 // Empreintes de l'ancien VfxOverlay.jsx (commit 689f019), calque par calque.
+// Étape 2 (30/11/2026) : pluie et neige du labo, nouvelles empreintes (les 4 autres
+// sont inchangées).
 const EXPECTED = {
   brouillard:   'f90eddbd0e8f93e1',
   feu:          'ec4d4b4ec18613f2',
-  pluie:        '944b6290fc50b5d7',
-  neige:        '6a37fa06336edbda',
+  pluie:        'f1153ad25720c6ea',
+  neige:        '5664b12bd40d63c6',
   'sous l’eau': '1131405014eb9b3d',
   soleil:       '87b177ee548d4000',
 }
@@ -72,11 +74,14 @@ describe('structure', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
     expect(z).toEqual([9500, 9400, 9300, 9200, 9100, 9000])
-    for (const l of layers) {
-      expect(l).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
+    for (const i of [0, 1, 4, 5]) {
+      expect(layers[i]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
     }
-    expect(layers[2]).toContain('<canvas')
-    expect(layers[3]).toContain('<canvas')
+    // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
+    // la zone intérieure porte la bande « texte protégé ».
+    for (const i of [2, 3]) {
+      expect(layers[i]).toBe(`<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:${z[i]};pointer-events:none;overflow:hidden"><div class="vfx-text-band" style="position:absolute;inset:0"></div></div>`)
+    }
     expect(layers[4]).toContain('id="uw-water-filter"')
     expect(layers[5]).toContain('id="sun-disk"')
   })
@@ -102,26 +107,41 @@ describe('gardes (lecture du code)', () => {
       expect(src).toContain(`import ${n} from './vfx/${n}'`)
     }
     expect(src).toMatch(/<FogLayer[^>]*\/>\s*<FireLayer[^>]*\/>\s*<RainLayer[^>]*\/>\s*<SnowLayer[^>]*\/>\s*<UnderwaterLayer[^>]*\/>\s*<SunLayer[^>]*\/>/)
-    expect(src).toContain('<RainLayer {...props} pausedRef={pausedRef} getSize={getSize} />')
-    expect(src).toContain('<SnowLayer {...props} pausedRef={pausedRef} getSize={getSize} />')
+    expect(src).toContain('<RainLayer {...props} />')
+    expect(src).toContain('<SnowLayer {...props} />')
     expect(src).toContain('<SunLayer {...props} getSize={getSize} />')
-    expect(src).toContain("document.addEventListener('visibilitychange', handleVisibility)")
   })
   test('les effets se relancent sur les mêmes changements qu’avant', () => {
     const deps = (f) => [...lire(`./vfx/${f}`).matchAll(/\n {2}\}, \[([^\]]*)\]\)/g)].map((m) => m[1])
     expect(deps('FogLayer.jsx')).toEqual(['activeType, activeMode'])
     expect(deps('FireLayer.jsx')).toEqual(['activeType, activeMode'])
     // getSize ne change pas (sauf entrée / sortie du panneau de l'admin) : il ne relance rien.
-    expect(deps('RainLayer.jsx')).toEqual(['activeType, activeMode, isDark, pausedRef, getSize'])
-    expect(deps('SnowLayer.jsx')).toEqual(['activeType, activeMode, isDark, pausedRef, getSize'])
     expect(deps('UnderwaterLayer.jsx')).toEqual(['activeType, activeMode'])
     expect(deps('SunLayer.jsx')).toEqual(['activeType, activeMode, isDark, getSize'])
   })
-  test('pluie et neige : rien n’est dessiné pendant la pause', () => {
-    for (const f of ['RainLayer.jsx', 'SnowLayer.jsx']) {
-      expect(lire(`./vfx/${f}`)).toMatch(/if \(pausedRef\.current\) \{ \w+RafRef\.current = requestAnimationFrame\(tick\); return \}/)
+  test('pluie et neige (étape 2) : moteurs du labo branchés par useParticleEffect', () => {
+    for (const [f, type, create] of [['RainLayer.jsx', 'rain', 'createRain'], ['SnowLayer.jsx', 'snow', 'createSnow']]) {
+      const src = lire(`./vfx/${f}`)
+      expect(src).toContain(`useParticleEffect({ type: '${type}', create: ${create}, activeType, activeMode, hostRef })`)
+      expect(src).toContain('<div ref={hostRef} className="vfx-text-band" style={{ position: \'absolute\', inset: 0 }} />')
     }
+    const hook = lire('./vfx/useParticleEffect.js')
+    expect(hook).toContain('inst.end()')                            // fin de bloc : arrêt naturel
+    expect(hook).toContain('for (const inst of [...live]) inst.kill()') // on quitte : tout retiré
+    expect(hook).toContain('&& !v.moinsEffets)')                    // pas de geste avec Moins d'effets
+    expect(hook).toContain('for (const old of ending.slice(0, -1)) old.kill()') // deux effets au plus
   })
+  test('bande « texte protégé » (étape 2) : masque du labo, atténué à 30 %, suit le texte en 0,7 s', () => {
+    const css = lire('../styles/vfx.css')
+    const band = css.slice(css.indexOf('.vfx-text-band {'))
+    const g = 'linear-gradient(to bottom, #000 calc(var(--vfx-band-a) - 170px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-a) - 60px), rgba(0, 0, 0, 0.3) calc(var(--vfx-band-b) + 70px), #000 calc(var(--vfx-band-b) + 190px));'
+    expect(band).toContain('-webkit-mask-image: ' + g)
+    expect(band).toContain('  mask-image: ' + g)
+    expect(band).toContain('transition: --vfx-band-a 0.7s cubic-bezier(0.1, 0, 0.1, 1), --vfx-band-b 0.7s cubic-bezier(0.1, 0, 0.1, 1);')
+    expect(css).toContain("@property --vfx-band-a { syntax: '<length>'; inherits: false; initial-value: -2000px; }")
+    expect(css).toContain("@property --vfx-band-b { syntax: '<length>'; inherits: false; initial-value: -2000px; }")
+  })
+
   test('« Moins d’effets » atténue toujours les calques vfx-ambiance', () => {
     expect(lire('../styles/vfx.css')).toContain('html.ili-moins-effets .vfx-ambiance > *')
   })
@@ -143,8 +163,8 @@ describe('branchements de l’étape 1 (lecture du code)', () => {
     expect(src).toContain("framed = false }) {")
   })
 
-  test('pluie, neige, soleil : taille du cadre par getSize, plus jamais la fenêtre en direct', () => {
-    for (const f of ['RainLayer.jsx', 'SnowLayer.jsx', 'SunLayer.jsx']) {
+  test('soleil : taille du cadre par getSize, plus jamais la fenêtre en direct', () => {
+    for (const f of ['SunLayer.jsx']) {
       const src = lire(`./vfx/${f}`)
       expect(src).toContain('const { w: W, h: H } = getSize()')
       expect(src).not.toContain('window.innerWidth')

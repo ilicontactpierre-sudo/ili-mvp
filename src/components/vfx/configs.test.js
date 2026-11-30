@@ -1,11 +1,12 @@
 // Réglages des ambiances (étape 0, 30/11/2026) : valeurs recopiées de l'ancien
-// VfxOverlay.jsx. Ces tests figent les valeurs : un changement voulu (nouvelle pluie,
+// VfxOverlay.jsx ; pluie et neige reprises du laboratoire à l'étape 2. Ces tests figent les valeurs : un changement voulu (nouvelle pluie,
 // nouvelle neige…) doit modifier le test correspondant, pas le supprimer.
 import { describe, expect, test } from 'vitest'
 import {
   FOG_OPACITY, FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
   EASE, UW_EASE_IN, fogTargetOpacity, fogRgb, rainConfig, snowConfig, sunConfig,
+  RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, fireConfig,
 } from './configs'
 
@@ -13,7 +14,7 @@ describe('durées et courbes des fondus', () => {
   test('valeurs d’origine', () => {
     expect([FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
       SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT])
-      .toEqual([6000, 7000, 2500, 3500, 3000, 4000, 10000, 12000, 5000, 6000, 14000, 10000])
+      .toEqual([6000, 7000, 2500, 3500, 1200, 4000, 7000, 9000, 5000, 6000, 14000, 10000])
     expect(EASE).toBe('cubic-bezier(0.37, 0, 0.63, 1)')
     expect(UW_EASE_IN).toBe('cubic-bezier(0.25, 0, 0.35, 1)')
   })
@@ -34,29 +35,43 @@ describe('brouillard', () => {
   })
 })
 
-describe('pluie', () => {
+describe('pluie (laboratoire, étape 2)', () => {
   test('modes', () => {
-    expect(rainConfig('bruine')).toEqual({ count: 280, lenMin: 8, lenMax: 18, speedMin: 5, speedMax: 11, angleRad: 0.06, widthMin: 0.4, widthMax: 0.8, opMin: 0.13, opMax: 0.28 })
-    expect(rainConfig('averse')).toEqual({ count: 360, lenMin: 14, lenMax: 30, speedMin: 11, speedMax: 20, angleRad: 0.18, widthMin: 0.5, widthMax: 1.0, opMin: 0.13, opMax: 0.28 })
-    expect(rainConfig('tempête')).toEqual({ count: 500, lenMin: 22, lenMax: 55, speedMin: 22, speedMax: 40, angleRad: 0.45, widthMin: 0.6, widthMax: 1.3, opMin: 0.13, opMax: 0.28 })
-    expect(rainConfig(null)).toEqual({ count: 320, lenMin: 10, lenMax: 22, speedMin: 8, speedMax: 16, angleRad: 0.18, widthMin: 0.5, widthMax: 1.0, opMin: 0.13, opMax: 0.26 })
+    expect(rainConfig('bruine')).toEqual({ n: 240, sp: [6, 10], len: [9, 17], ang: 0.07, gust: 0.05, splash: false, light: false })
+    expect(rainConfig('averse')).toEqual({ n: 420, sp: [12, 20], len: [16, 32], ang: 0.15, gust: 0.09, splash: true, light: false })
+    expect(rainConfig('tempête')).toEqual({ n: 620, sp: [21, 36], len: [26, 58], ang: 0.34, gust: 0.2, splash: true, light: true })
+    expect(rainConfig(null)).toEqual(rainConfig('averse'))
+    expect(rainConfig('inconnu')).toEqual(rainConfig('averse'))
+  })
+  test('plans, couleurs, Moins d’effets', () => {
+    expect(RAIN_LAYERS).toEqual([{ a: 0.13, w: 0.6, k: 0.55 }, { a: 0.22, w: 0.9, k: 0.8 }, { a: 0.34, w: 1.35, k: 1.1 }])
+    expect(rainRgb(true)).toBe('205,218,240')
+    expect(rainRgb(false)).toBe('70,90,125')
+    expect(MOINS_PART).toBe(0.4)
   })
   test('chaque appel renvoie un objet neuf', () => {
-    const a = rainConfig('averse'); a.count = 1
-    expect(rainConfig('averse').count).toBe(360)
+    const a = rainConfig('averse'); a.n = 1; a.sp[0] = 0
+    expect(rainConfig('averse').n).toBe(420)
+    expect(rainConfig('averse').sp[0]).toBe(12)
   })
 })
 
-describe('neige', () => {
+describe('neige (laboratoire, étape 2)', () => {
   test('modes', () => {
-    expect(snowConfig('légère')).toEqual({ count: 90, radMin: 0.8, radMax: 2.2, speedMin: 0.4, speedMax: 1.1, driftAmp: 22, driftFreq: 0.0008, opMin: 0.10, opMax: 0.28 })
-    expect(snowConfig('normale')).toEqual({ count: 180, radMin: 1.0, radMax: 3.0, speedMin: 0.6, speedMax: 1.8, driftAmp: 35, driftFreq: 0.0012, opMin: 0.12, opMax: 0.32 })
-    expect(snowConfig('blizzard')).toEqual({ count: 340, radMin: 0.8, radMax: 3.5, speedMin: 1.2, speedMax: 3.5, driftAmp: 70, driftFreq: 0.0022, opMin: 0.14, opMax: 0.38 })
-    expect(snowConfig(undefined)).toEqual({ count: 140, radMin: 1.0, radMax: 2.8, speedMin: 0.5, speedMax: 1.5, driftAmp: 30, driftFreq: 0.001, opMin: 0.12, opMax: 0.30 })
+    expect(snowConfig('légère')).toEqual({ n: 110, sp: [0.35, 0.8], sz: [1.6, 4.4], wind: 0.12, gust: 0.25, bokeh: 3 })
+    expect(snowConfig('normale')).toEqual({ n: 210, sp: [0.5, 1.25], sz: [1.6, 5], wind: 0.25, gust: 0.45, bokeh: 6 })
+    expect(snowConfig('blizzard')).toEqual({ n: 460, sp: [1.3, 3.2], sz: [1.4, 4.6], wind: 2.4, gust: 1.7, bokeh: 5 })
+    expect(snowConfig(undefined)).toEqual(snowConfig('normale'))
+  })
+  test('plans et couleurs', () => {
+    expect(SNOW_LAYERS).toEqual([{ a: 0.35, k: 0.55 }, { a: 0.6, k: 0.8 }, { a: 0.85, k: 1.15 }])
+    expect(snowRgb(true)).toBe('238,243,252')
+    expect(snowRgb(false)).toBe('115,130,158')
   })
   test('chaque appel renvoie un objet neuf', () => {
-    const a = snowConfig('blizzard'); a.count = 1
-    expect(snowConfig('blizzard').count).toBe(340)
+    const a = snowConfig('blizzard'); a.n = 1; a.sz[1] = 0
+    expect(snowConfig('blizzard').n).toBe(460)
+    expect(snowConfig('blizzard').sz[1]).toBe(4.6)
   })
 })
 

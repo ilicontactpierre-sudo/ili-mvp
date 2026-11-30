@@ -16,16 +16,19 @@
 //     finale, dans le repère du calque d'effets / du calque arrière ;
 //   - backdropHost : calque DERRIÈRE le texte (fourni par StoryReader) ;
 //   - frame : taille du cadre et netteté plafonnée à 2 (suit la rotation) ;
+//     getFrameSize() : la même, lue à l'instant ;
 //   - blend : 'screen' (thème sombre) ou 'multiply' (clair), à poser par chaque NOUVEL
 //     effet sur son propre conteneur fixe (jamais sur les calques d'origine) ;
 //   - moinsEffets : « Moins d'effets » lu en direct ;
 //   - ambiances : toutes les ambiances actives (une seule est jouée, comme avant).
 // `framed` (panneau partagé de l'admin) : les ambiances d'origine prennent la taille du
 // panneau au lieu de celle de la fenêtre.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+// Étape 2 (30/11/2026) : pluie et neige du laboratoire (vfx/rain.js, vfx/snow.js) ; elles
+// ont leur propre boucle, qui s'arrête vraiment quand l'app est cachée.
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
-import { blendModeFor, isVfxDebug, rectIn } from './vfx/frame'
+import { blendModeFor, capDpr, isVfxDebug, rectIn } from './vfx/frame'
 import FogLayer from './vfx/FogLayer'
 import FireLayer from './vfx/FireLayer'
 import RainLayer from './vfx/RainLayer'
@@ -38,14 +41,6 @@ import VfxDebug from './vfx/VfxDebug'
 const PROBE_STYLE = { position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none' }
 
 function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null, ambiances = null, framed = false }) {
-  // ── Pause des animations quand l'app est cachée — économie batterie ──
-  const pausedRef = useRef(false)
-  useEffect(() => {
-    const handleVisibility = () => { pausedRef.current = document.hidden }
-    document.addEventListener('visibilitychange', handleVisibility)
-    return () => document.removeEventListener('visibilitychange', handleVisibility)
-  }, [])
-
   const isDark = useVfxIsDark()
   const probeRef = useRef(null)
   const frame = useFrameSize(probeRef)
@@ -60,14 +55,24 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
       : { w: window.innerWidth, h: window.innerHeight }
   ), [framed])
 
+  // Taille du cadre lue à l'instant (au démarrage d'un effet, avant toute mesure).
+  const getFrameSize = useCallback(() => {
+    const el = probeRef.current
+    return {
+      width: el?.offsetWidth || window.innerWidth,
+      height: el?.offsetHeight || window.innerHeight,
+      dpr: capDpr(window.devicePixelRatio),
+    }
+  }, [])
+
   const getRect = focus?.getRect
   const getFocusFrameRect = useCallback(() => rectIn(probeRef.current, getRect?.()), [getRect])
   const getFocusBackdropRect = useCallback(() => rectIn(backdropHost, getRect?.()), [getRect, backdropHost])
 
   const vfx = useMemo(() => ({
-    focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, isDark,
+    focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, getFrameSize, isDark,
     blend: blendModeFor(isDark), moinsEffets, ambiances, framed,
-  }), [focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, isDark, moinsEffets, ambiances, framed])
+  }), [focus, getFocusFrameRect, getFocusBackdropRect, backdropHost, frame, getFrameSize, isDark, moinsEffets, ambiances, framed])
 
   const props = { activeType, activeMode, isDark }
 
@@ -76,8 +81,8 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
       <div ref={probeRef} aria-hidden="true" data-vfx-probe="" style={PROBE_STYLE} />
       <FogLayer {...props} />
       <FireLayer {...props} />
-      <RainLayer {...props} pausedRef={pausedRef} getSize={getSize} />
-      <SnowLayer {...props} pausedRef={pausedRef} getSize={getSize} />
+      <RainLayer {...props} />
+      <SnowLayer {...props} />
       <UnderwaterLayer {...props} />
       <SunLayer {...props} getSize={getSize} />
       {debug && <VfxDebug />}
