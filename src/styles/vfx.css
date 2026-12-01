@@ -316,6 +316,19 @@
   95%  { opacity: 0.32; transform: scale(0.95); }
   100% { opacity: 0.70; transform: scale(1); }
 }
+
+/* ══════════════════════════════════════════════════════════════════════
+   SOUS-MARIN (étape 4, 01/12/2026) — vfx/underwater.js
+   L'eau WebGL est peinte DERRIÈRE le texte. Mesuré dans un vrai Chrome : sous le titre
+   de chapitre en haut (fond opaque), Chrome cessait d'afficher le bas de l'eau (une
+   bande de la couleur de la page en bas de l'écran). Un fond opaque à 99 % (même
+   couleur, invisible à l'œil) supprime le défaut ; seulement pendant le sous-marin.
+   ══════════════════════════════════════════════════════════════════════ */
+.story-reader:has(.vfx-backdrop [data-vfx-underwater]) .story-reader__chapter-float[data-mode="sticky"] {
+  background: color-mix(in srgb, var(--color-bg, #f5f0e8) 99%, transparent);
+}
+
+
 /* ----------------------------------------------------------
    « MOINS D'EFFETS » — réglage du lecteur (utils/moinsEffets.js)
    Classe posée sur <html> par les réglages de lecture.
@@ -387,3 +400,4 @@ html.ili-moins-effets .vfx-ambiance > * {
 @keyframes vfx-fog-drift-l { from { transform: translate3d(0, 0, 0) } to { transform: translate3d(calc(-1 * var(--s)), 0, 0) } }
 @keyframes vfx-fog-drift-r { from { transform: translate3d(calc(-1 * var(--s)), 0, 0) } to { transform: translate3d(0, 0, 0) } }
 @keyframes vfx-fog-bob { from { transform: translate3d(0, -14px, 0) } to { transform: translate3d(0, 16px, 0) } }
+

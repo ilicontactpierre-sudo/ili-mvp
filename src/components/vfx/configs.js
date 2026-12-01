@@ -4,6 +4,7 @@
 // l'ancien VfxOverlay.jsx (un seul fichier de 881 lignes). Rien n'a changé à l'écran.
 // Étape 2 : pluie et neige remplacées par celles du laboratoire.
 // Étape 3 : brouillard remplacé par celui du laboratoire (simulation fluide).
+// Étape 4 : sous-marin remplacé par celui du laboratoire (eau derrière le texte).
 // Chaque fonction renvoie un objet neuf : un effet peut le lire sans risquer de
 // modifier le tableau de référence.
 
@@ -16,8 +17,8 @@ export const RAIN_FADE_IN  = 1200   // étape 2 (labo) : la pluie commence goutt
 export const RAIN_FADE_OUT = 4000   // pendant que les dernières gouttes tombent
 export const SNOW_FADE_IN  = 7000   // étape 2 (labo)
 export const SNOW_FADE_OUT = 9000   // étape 2 (labo) : vrai fondu de sortie
-export const UW_FADE_IN    = 5000
-export const UW_FADE_OUT   = 6000
+export const UW_FADE_IN    = 4000   // étape 4 (labo)
+export const UW_FADE_OUT   = 5000   // étape 4 (labo) : l'ondulation retombe pendant le fondu
 export const SUN_FADE_IN   = 14000
 export const SUN_FADE_OUT  = 10000
 
@@ -164,37 +165,37 @@ export function sunConfig(mode) {
   return { ...c, diskRGB: [...c.diskRGB], coronaRGB: [...c.coronaRGB] }
 }
 
-// ── Sous l'eau ──
-export function underwaterConfig(mode, isDark) {
-  return {
-    surface: {
-      filterStr: isDark
-        ? 'hue-rotate(160deg) saturate(1.4) brightness(0.88) sepia(0.18)'
-        : 'hue-rotate(155deg) saturate(1.6) brightness(0.92) sepia(0.12)',
-      overlayOp: 0.04, causticOp: 0.13,
-      causticColor: isDark ? '80,180,200' : '40,140,180',
-      dispScale: 12,
-    },
-    profond: {
-      filterStr: isDark
-        ? 'hue-rotate(185deg) saturate(1.8) brightness(0.72) sepia(0.35)'
-        : 'hue-rotate(180deg) saturate(2.0) brightness(0.78) sepia(0.28)',
-      overlayOp: 0.10, causticColor: isDark ? '50,140,170' : '20,100,150', causticOp: 0.22,
-      dispScale: 18,
-    },
-    abyssal: {
-      filterStr: isDark
-        ? 'hue-rotate(210deg) saturate(2.2) brightness(0.48) sepia(0.60)'
-        : 'hue-rotate(205deg) saturate(2.4) brightness(0.55) sepia(0.55)',
-      overlayOp: 0.20, causticColor: isDark ? '20,80,120' : '10,50,90', causticOp: 0.10,
-      dispScale: 26,
-    },
-  }[mode] ?? {
-    filterStr: 'hue-rotate(160deg) saturate(1.4) brightness(0.88)',
-    overlayOp: 0.06, causticColor: '60,160,190', causticOp: 0.14,
-    dispScale: 14,
-  }
+// ── Sous l'eau (étape 4, 01/12/2026 : réglages du laboratoire, `underwaterB`, version
+// 1795623183-ae00, validée par Pierre le 26/11) ──
+// top / deep : couleur de l'eau en haut et en bas (0 à 1) ; light : couleur des reflets et
+// rayons ; caus / rays : force des reflets et des rayons ; snow : particules en suspension
+// (pour 412 × 915) ; glow : lueurs vivantes (abysse) ; amp : ondulation du texte (px).
+const UW = {
+  surface: {
+    dark:  { top: [0.08, 0.16, 0.19], deep: [0.025, 0.06, 0.08], light: [0.42, 0.58, 0.6], caus: 0.32, rays: 0.22, snow: 34, glow: false },
+    light: { top: [0.85, 0.86, 0.85], deep: [0.66, 0.69, 0.7], light: [0.97, 0.96, 0.93], caus: 0.45, rays: 0.25, snow: 26, glow: false },
+    amp: 18,
+  },
+  profond: {
+    dark:  { top: [0.05, 0.11, 0.17], deep: [0.01, 0.035, 0.065], light: [0.3, 0.45, 0.5], caus: 0.18, rays: 0.16, snow: 54, glow: false },
+    light: { top: [0.72, 0.74, 0.75], deep: [0.5, 0.54, 0.57], light: [0.9, 0.9, 0.88], caus: 0.3, rays: 0.2, snow: 40, glow: false },
+    amp: 21,
+  },
+  abyssal: {
+    dark:  { top: [0.035, 0.075, 0.13], deep: [0.005, 0.015, 0.04], light: [0.2, 0.35, 0.42], caus: 0, rays: 0.06, snow: 70, glow: true },
+    light: { top: [0.56, 0.59, 0.61], deep: [0.36, 0.39, 0.42], light: [0.8, 0.8, 0.78], caus: 0, rays: 0.1, snow: 50, glow: true },
+    amp: 24,
+  },
 }
+export function underwaterConfig(mode, isDark) {
+  const m = UW[mode] ? mode : 'profond' // mode inconnu : profond
+  const c = UW[m][isDark ? 'dark' : 'light']
+  return { ...c, top: [...c.top], deep: [...c.deep], light: [...c.light], amp: UW[m].amp, abyss: m === 'abyssal' }
+}
+// « Moins d'effets » (labo) : mouvements ralentis de moitié, 1/4 des particules (abysse :
+// 2 lueurs sur 5, 3 grosses particules sur 9), ondulation du texte à 30 %, pas de poussée
+// au changement de segment. L'eau elle-même n'est pas atténuée (c'est un fond).
+export const UW_MOINS = { speed: 0.5, part: 0.25, amp: 0.3 }
 
 // ── Feu : couleurs et intensités (bougie par défaut) ──
 export function fireConfig(mode, isDark) {

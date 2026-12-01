@@ -529,6 +529,12 @@ useEffect(() => {
     const r = el?.getBoundingClientRect()
     return r && r.width && r.height ? r : null
   }, [chapterMode, currentIndex])
+  // Étape 4 (sous-marin) : l'élément du texte lu (la phrase qui ondule).
+  const getVfxFocusElement = useCallback(() => (
+    chapterMode === 'focused'
+      ? chapterFloatRef.current?.querySelector('.story-reader__chapter-float-text') ?? null
+      : segmentRefs.current[currentIndex]?.querySelector('.story-reader__segment-inner') ?? null
+  ), [chapterMode, currentIndex])
   const vfxFocusSegment = finalSegments[currentIndex]
   const vfxFocus = useMemo(() => ({
     index: currentIndex,
@@ -536,7 +542,8 @@ useEffect(() => {
     textLength: vfxFocusSegment?.text?.length ?? 0,
     getRect: getVfxFocusRect,
     getLiveRect: getVfxFocusLiveRect,
-  }), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect])
+    getElement: getVfxFocusElement,
+  }), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect, getVfxFocusElement])
 
   // ── Overlay flash plein écran + transitions de segment pause ──
   const flashOverlayRef = useRef(null)

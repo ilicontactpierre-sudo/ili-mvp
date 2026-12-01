@@ -30,13 +30,14 @@ const LAYERS = ['brouillard', 'feu', 'pluie', 'neige', 'sous l’eau', 'soleil']
 // Empreintes de l'ancien VfxOverlay.jsx (commit 689f019), calque par calque.
 // Étape 2 (30/11/2026) : pluie et neige du labo, nouvelles empreintes (les 4 autres
 // sont inchangées). Étape 3 : brouillard du labo, nouvelle empreinte (les 5 autres
+// sont inchangées). Étape 4 : sous-marin du labo, nouvelle empreinte (les 5 autres
 // sont inchangées).
 const EXPECTED = {
   brouillard:   'dc16c951bf58d8cd',
   feu:          'ec4d4b4ec18613f2',
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
-  'sous l’eau': '1131405014eb9b3d',
+  'sous l’eau': '6269a50aac84be80',
   soleil:       '87b177ee548d4000',
 }
 
@@ -75,7 +76,7 @@ describe('structure', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
     expect(z).toEqual([9500, 9400, 9300, 9200, 9100, 9000])
-    for (const i of [1, 4, 5]) {
+    for (const i of [1, 5]) {
       expect(layers[i]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
     }
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
@@ -86,7 +87,8 @@ describe('structure', () => {
     // Brouillard (étape 3) : calque toujours là, vide tant qu'aucun effet ne tourne ; pas
     // de bande CSS (la simulation protège le texte elle-même).
     expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
-    expect(layers[4]).toContain('id="uw-water-filter"')
+    // Sous-marin (étape 4) : calque toujours là, vide (l'eau se peint dans le calque arrière).
+    expect(layers[4]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
     expect(layers[5]).toContain('id="sun-disk"')
   })
   test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
@@ -119,7 +121,6 @@ describe('gardes (lecture du code)', () => {
     const deps = (f) => [...lire(`./vfx/${f}`).matchAll(/\n {2}\}, \[([^\]]*)\]\)/g)].map((m) => m[1])
     expect(deps('FireLayer.jsx')).toEqual(['activeType, activeMode'])
     // getSize ne change pas (sauf entrée / sortie du panneau de l'admin) : il ne relance rien.
-    expect(deps('UnderwaterLayer.jsx')).toEqual(['activeType, activeMode'])
     expect(deps('SunLayer.jsx')).toEqual(['activeType, activeMode, isDark, getSize'])
   })
   test('pluie et neige (étape 2) : moteurs du labo branchés par useParticleEffect', () => {
@@ -133,8 +134,17 @@ describe('gardes (lecture du code)', () => {
     expect(fog).toContain("useParticleEffect({ type: 'fog', create: createFog, activeType, activeMode, hostRef, textBand: false })")
     expect(fog).toContain("<div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />")
     expect(fog).not.toContain('vfx-text-band')
+    // Sous-marin (étape 4) : même branchement, sans bande CSS, hôte = calque arrière.
+    const uw = lire('./vfx/UnderwaterLayer.jsx')
+    expect(uw).toContain("useParticleEffect({ type: 'underwater', create: createUnderwater, activeType, activeMode, hostRef, textBand: false })")
+    expect(uw).toContain('const hostRef = useMemo(() => ({ get current() { return backdrop ?? ownRef.current } }), [backdrop])')
+    // Sous-marin : sous le titre de chapitre (fond opaque), Chrome cachait le bas de l'eau ;
+    // fond à 99 % pendant le sous-marin seulement (mesuré dans un vrai Chrome).
+    expect(lire('../styles/vfx.css')).toContain('.story-reader:has(.vfx-backdrop [data-vfx-underwater]) .story-reader__chapter-float[data-mode="sticky"] {\n  background: color-mix(in srgb, var(--color-bg, #f5f0e8) 99%, transparent);\n}')
     const hook = lire('./vfx/useParticleEffect.js')
     expect(hook).toContain('if (withBand) applyTextBand(hostRef.current, textBand(r))')
+    expect(hook).toContain('getElement: () => vfxRef.current.focus?.getElement?.() ?? null,')
+    expect(hook).toContain('getBackdropRect: () => vfxRef.current.getFocusBackdropRect?.() ?? null,')
     expect(hook).toContain('inst.end()')                            // fin de bloc : arrêt naturel
     expect(hook).toContain('for (const inst of [...live]) inst.kill()') // on quitte : tout retiré
     expect(hook).toContain('&& !v.moinsEffets)')                    // pas de geste avec Moins d'effets
@@ -169,7 +179,8 @@ describe('branchements de l’étape 3 : position actuelle du texte (brouillard)
   test('StoryReader donne le texte lu à sa position actuelle, VfxOverlay le passe aux effets', () => {
     const reader = lire('./StoryReader.jsx')
     expect(reader).toContain('getLiveRect: getVfxFocusLiveRect,')
-    expect(reader).toContain('}), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect])')
+    expect(reader).toContain('}), [currentIndex, vfxFocusSegment, getVfxFocusRect, getVfxFocusLiveRect, getVfxFocusElement])')
+    expect(reader).toContain('getElement: getVfxFocusElement,')
     const ov = lire('./VfxOverlay.jsx')
     expect(ov).toContain('const getFocusLiveFrameRect = useCallback(() => rectIn(probeRef.current, getLiveRect?.()), [getLiveRect])')
     expect(ov).toContain('focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect,')

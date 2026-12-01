@@ -11,6 +11,8 @@
 // - Étape 3 (brouillard) : `textBand: false` ne pose pas la bande CSS (le brouillard
 //   protège le texte par sa simulation) ; chaque effet reçoit aussi la position ACTUELLE
 //   du texte lu, sa position finale, le segment lu et la longueur de la phrase.
+// - Étape 4 (sous-marin) : aussi l'élément du texte lu et sa position finale dans le
+//   repère du calque arrière ; l'hôte peut être le calque arrière (hostRef fourni).
 import { useEffect, useRef } from 'react'
 import { useVfx } from './hooks'
 import { makeGesture, textBoxFromRect } from './gesture'
@@ -49,6 +51,8 @@ export function useParticleEffect({ type, create, activeType, activeMode, hostRe
       getSettledRect: () => vfxRef.current.getFocusFrameRect?.() ?? null,
       getIndex: () => vfxRef.current.focus?.index ?? null,
       textLength: () => vfxRef.current.focus?.textLength ?? 0,
+      getElement: () => vfxRef.current.focus?.getElement?.() ?? null,
+      getBackdropRect: () => vfxRef.current.getFocusBackdropRect?.() ?? null,
     })
     live.add(inst)
     curRef.current = inst

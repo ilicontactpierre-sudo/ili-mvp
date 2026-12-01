@@ -8,14 +8,14 @@ import {
   EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
   FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
-  underwaterConfig, fireConfig,
+  underwaterConfig, UW_MOINS, fireConfig,
 } from './configs'
 
 describe('durées et courbes des fondus', () => {
   test('valeurs d’origine', () => {
     expect([FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
       SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT])
-      .toEqual([6000, 7000, 2500, 3500, 1200, 4000, 7000, 9000, 5000, 6000, 14000, 10000])
+      .toEqual([6000, 7000, 2500, 3500, 1200, 4000, 7000, 9000, 4000, 5000, 14000, 10000])
     expect(EASE).toBe('cubic-bezier(0.37, 0, 0.63, 1)')
     expect(UW_EASE_IN).toBe('cubic-bezier(0.25, 0, 0.35, 1)')
   })
@@ -114,21 +114,23 @@ describe('soleil', () => {
   })
 })
 
-describe('sous l’eau', () => {
-  test('thème sombre', () => {
-    expect(underwaterConfig('surface', true)).toEqual({ filterStr: 'hue-rotate(160deg) saturate(1.4) brightness(0.88) sepia(0.18)', overlayOp: 0.04, causticOp: 0.13, causticColor: '80,180,200', dispScale: 12 })
-    expect(underwaterConfig('profond', true)).toEqual({ filterStr: 'hue-rotate(185deg) saturate(1.8) brightness(0.72) sepia(0.35)', overlayOp: 0.10, causticColor: '50,140,170', causticOp: 0.22, dispScale: 18 })
-    expect(underwaterConfig('abyssal', true)).toEqual({ filterStr: 'hue-rotate(210deg) saturate(2.2) brightness(0.48) sepia(0.60)', overlayOp: 0.20, causticColor: '20,80,120', causticOp: 0.10, dispScale: 26 })
+describe('sous l’eau (laboratoire, étape 4)', () => {
+  test('couleurs et réglages du labo, par mode et par thème', () => {
+    expect(underwaterConfig('surface', true)).toEqual({ top: [0.08, 0.16, 0.19], deep: [0.025, 0.06, 0.08], light: [0.42, 0.58, 0.6], caus: 0.32, rays: 0.22, snow: 34, glow: false, amp: 18, abyss: false })
+    expect(underwaterConfig('profond', false)).toEqual({ top: [0.72, 0.74, 0.75], deep: [0.5, 0.54, 0.57], light: [0.9, 0.9, 0.88], caus: 0.3, rays: 0.2, snow: 40, glow: false, amp: 21, abyss: false })
+    expect(underwaterConfig('abyssal', true)).toEqual({ top: [0.035, 0.075, 0.13], deep: [0.005, 0.015, 0.04], light: [0.2, 0.35, 0.42], caus: 0, rays: 0.06, snow: 70, glow: true, amp: 24, abyss: true })
+    expect(underwaterConfig('abyssal', false)).toMatchObject({ top: [0.56, 0.59, 0.61], snow: 50, rays: 0.1 })
+    expect(underwaterConfig('surface', false)).toMatchObject({ top: [0.85, 0.86, 0.85], caus: 0.45 })
+    expect(underwaterConfig('profond', true)).toMatchObject({ deep: [0.01, 0.035, 0.065], snow: 54 })
   })
-  test('thème clair', () => {
-    expect(underwaterConfig('surface', false)).toEqual({ filterStr: 'hue-rotate(155deg) saturate(1.6) brightness(0.92) sepia(0.12)', overlayOp: 0.04, causticOp: 0.13, causticColor: '40,140,180', dispScale: 12 })
-    expect(underwaterConfig('profond', false)).toEqual({ filterStr: 'hue-rotate(180deg) saturate(2.0) brightness(0.78) sepia(0.28)', overlayOp: 0.10, causticColor: '20,100,150', causticOp: 0.22, dispScale: 18 })
-    expect(underwaterConfig('abyssal', false)).toEqual({ filterStr: 'hue-rotate(205deg) saturate(2.4) brightness(0.55) sepia(0.55)', overlayOp: 0.20, causticColor: '10,50,90', causticOp: 0.10, dispScale: 26 })
+  test('mode inconnu : profond ; objet neuf à chaque appel', () => {
+    expect(underwaterConfig(null, true)).toEqual(underwaterConfig('profond', true))
+    expect(underwaterConfig('inconnu', false)).toEqual(underwaterConfig('profond', false))
+    const a = underwaterConfig('surface', true); a.top[0] = 9
+    expect(underwaterConfig('surface', true).top[0]).toBe(0.08)
   })
-  test('mode inconnu : même réglage dans les deux thèmes', () => {
-    const d = { filterStr: 'hue-rotate(160deg) saturate(1.4) brightness(0.88)', overlayOp: 0.06, causticColor: '60,160,190', causticOp: 0.14, dispScale: 14 }
-    expect(underwaterConfig(null, true)).toEqual(d)
-    expect(underwaterConfig('inconnu', false)).toEqual(d)
+  test('« Moins d’effets » (labo)', () => {
+    expect(UW_MOINS).toEqual({ speed: 0.5, part: 0.25, amp: 0.3 })
   })
 })
 
