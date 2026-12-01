@@ -1,7 +1,7 @@
 // Sous-marin (étape 4, 01/12/2026) — repris du laboratoire des effets (`underwaterB`,
 // version 1795623183-ae00), validé par Pierre le 26/11 (option « texte déformé ») :
-//  - l'eau se peint DERRIÈRE le texte (calque arrière du lecteur) : le texte n'est jamais
-//    couvert. Un seul passage WebGL à demi-résolution : couleur selon la profondeur,
+//  - l'eau se peint DERRIÈRE le texte (calque fixe placé sous le texte, voir
+//    UnderwaterLayer.jsx) : le texte n'est jamais couvert. Un seul passage WebGL à demi-résolution : couleur selon la profondeur,
 //    reflets en « crêtes » qui vont et viennent par plaques, rayons de surface à bords
 //    très doux, tramage ; abysse : lueur lointaine venue d'en haut, bords assombris ;
 //  - particules en suspension (parallaxe) ; abysse : grosses particules floues « devant
@@ -14,7 +14,7 @@
 // Adaptations à ILi :
 //  - temps réel par la boucle commune (vfx/loop.js) : arrêt réel quand l'app est cachée,
 //    l'ondulation reprend sans saut (temps cumulé, pas l'heure) ;
-//  - taille du calque arrière (lecteur, aperçu de l'admin) au lieu de la fenêtre ;
+//  - taille du calque (lecteur, aperçu de l'admin) au lieu de la fenêtre ;
 //  - thème et « Moins d'effets » lus en direct ;
 //  - sortie : l'eau s'efface en 5 s pendant que l'ondulation retombe à zéro, puis le
 //    filtre est retiré du texte (l'ancien sous-marin restait figé) ;
@@ -160,10 +160,10 @@ const dots = (doc, dark) => ({
 let filterCount = 0
 const SVG = 'http://www.w3.org/2000/svg'
 
-// Arguments : ceux de useParticleEffect (host = calque arrière, mode, size, isDark,
-// moins, onDone), plus getElement() (texte lu) et getBackdropRect() (texte lu à sa
-// position finale, repère du calque arrière).
-export function createUnderwater({ host, mode, size, isDark, moins, onDone, getElement, getBackdropRect, env = {} }) {
+// Arguments : ceux de useParticleEffect (host = calque de l'eau, mode, size, isDark,
+// moins, onDone), plus getElement() (texte lu) et getSettledRect() (texte lu à sa
+// position finale, repère du cadre des effets : celui du calque de l'eau).
+export function createUnderwater({ host, mode, size, isDark, moins, onDone, getElement, getSettledRect, env = {} }) {
   const doc = env.document ?? document
   const rand = env.random ?? Math.random
   const setT = env.setTimeout ?? ((f, ms) => setTimeout(f, ms))
@@ -354,7 +354,7 @@ export function createUnderwater({ host, mode, size, isDark, moins, onDone, getE
     // Changement de segment (le calque n'appelle pas react avec « Moins d'effets »)
     react() {
       if (stopping || done || moins()) return
-      const r = getBackdropRect?.()
+      const r = getSettledRect?.()
       if (!r || !(r.height > 0)) return
       const py = r.y + r.height / 2
       swell = { t0: env.now ? env.now() : performance.now(), y: 1 - py / H, py }

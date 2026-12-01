@@ -72,7 +72,7 @@ function opts(f, over = {}) {
   let elem = el(), rect = { x: 28, y: 220, width: 356, height: 72 }
   const o = {
     host: f.host, mode: 'profond', size: { width: 999, height: 999, dpr: 2 }, isDark: () => true, moins: () => false, env: f.env,
-    getElement: () => elem, getBackdropRect: () => rect, ...over,
+    getElement: () => elem, getSettledRect: () => rect, ...over,
   }
   o.setElement = (e) => { elem = e }
   o.setRect = (r) => { rect = r }
@@ -123,7 +123,7 @@ describe('calculs du sous-marin', () => {
 })
 
 describe('eau (faux WebGL2)', () => {
-  test('dans le calque fourni (calque arrière), à sa taille ; eau à demi-résolution ; particules nettes', () => {
+  test('dans le calque fourni (calque de l’eau), à sa taille ; eau à demi-résolution ; particules nettes', () => {
     const { f } = setup()
     const uw = createUnderwater(opts(f))
     expect(uw.kind).toBe('webgl')
@@ -279,7 +279,7 @@ describe('texte qui ondule', () => {
 })
 
 describe('changement de segment', () => {
-  test('poussée visqueuse calée sur la phrase (repère du calque arrière), puis éteinte', () => {
+  test('poussée visqueuse calée sur la phrase (position finale), puis éteinte', () => {
     const { f, gl } = setup()
     const o = opts(f)
     const uw = createUnderwater(o)
@@ -302,7 +302,7 @@ describe('changement de segment', () => {
     expect(Number(dispOf(f).attrs.scale)).toBeGreaterThan(base * 1.1)
   })
   test('rien avec « Moins d’effets », ni sans texte', () => {
-    for (const o of [{ moins: () => true }, { getBackdropRect: () => null }]) {
+    for (const o of [{ moins: () => true }, { getSettledRect: () => null }]) {
       const { f, gl } = setup()
       const uw = createUnderwater(opts(f, o))
       f.advance(200); uw.react(); f.advance(900)

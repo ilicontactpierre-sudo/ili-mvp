@@ -318,14 +318,13 @@
 }
 
 /* ══════════════════════════════════════════════════════════════════════
-   SOUS-MARIN (étape 4, 01/12/2026) — vfx/underwater.js
-   L'eau WebGL est peinte DERRIÈRE le texte. Mesuré dans un vrai Chrome : sous le titre
-   de chapitre en haut (fond opaque), Chrome cessait d'afficher le bas de l'eau (une
-   bande de la couleur de la page en bas de l'écran). Un fond opaque à 99 % (même
-   couleur, invisible à l'œil) supprime le défaut ; seulement pendant le sous-marin.
+   SOUS-MARIN (étape 4 bis, 01/12/2026) — vfx/underwater.js, UnderwaterLayer.jsx
+   Pendant le sous-marin, le titre de chapitre (en haut) n'a plus de fond : le titre et
+   son trait flottent sur l'eau, sans bande unie (demande de Pierre). Le calque de l'eau
+   (.vfx-water-host) précède le texte du lecteur (.story-reader) dans la page.
    ══════════════════════════════════════════════════════════════════════ */
-.story-reader:has(.vfx-backdrop [data-vfx-underwater]) .story-reader__chapter-float[data-mode="sticky"] {
-  background: color-mix(in srgb, var(--color-bg, #f5f0e8) 99%, transparent);
+.vfx-water-host:has([data-vfx-underwater]) ~ .story-reader .story-reader__chapter-float[data-mode="sticky"] {
+  background: transparent;
 }
 
 

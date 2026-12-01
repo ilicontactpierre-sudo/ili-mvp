@@ -37,7 +37,7 @@ const EXPECTED = {
   feu:          'ec4d4b4ec18613f2',
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
-  'sous l’eau': '6269a50aac84be80',
+  'sous l’eau': '4c82eb51b7b2f8ab',
   soleil:       '87b177ee548d4000',
 }
 
@@ -87,8 +87,8 @@ describe('structure', () => {
     // Brouillard (étape 3) : calque toujours là, vide tant qu'aucun effet ne tourne ; pas
     // de bande CSS (la simulation protège le texte elle-même).
     expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
-    // Sous-marin (étape 4) : calque toujours là, vide (l'eau se peint dans le calque arrière).
-    expect(layers[4]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
+    // Sous-marin (étape 4 bis) : calque vide, suivi du calque de l'eau (fixe, sans z-index).
+    expect(layers[4]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
     expect(layers[5]).toContain('id="sun-disk"')
   })
   test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
@@ -137,14 +137,18 @@ describe('gardes (lecture du code)', () => {
     // Sous-marin (étape 4) : même branchement, sans bande CSS, hôte = calque arrière.
     const uw = lire('./vfx/UnderwaterLayer.jsx')
     expect(uw).toContain("useParticleEffect({ type: 'underwater', create: createUnderwater, activeType, activeMode, hostRef, textBand: false })")
-    expect(uw).toContain('const hostRef = useMemo(() => ({ get current() { return backdrop ?? ownRef.current } }), [backdrop])')
-    // Sous-marin : sous le titre de chapitre (fond opaque), Chrome cachait le bas de l'eau ;
-    // fond à 99 % pendant le sous-marin seulement (mesuré dans un vrai Chrome).
-    expect(lire('../styles/vfx.css')).toContain('.story-reader:has(.vfx-backdrop [data-vfx-underwater]) .story-reader__chapter-float[data-mode="sticky"] {\n  background: color-mix(in srgb, var(--color-bg, #f5f0e8) 99%, transparent);\n}')
+    // l'eau : calque fixe SANS z-index, rendu avant le texte (StoryReader rend VfxOverlay avant <main>)
+    expect(uw).toContain("const WATER_HOST_STYLE = { position: 'fixed', inset: 0, pointerEvents: 'none', overflow: 'hidden' }")
+    expect(uw).toContain('<div ref={waterRef} className="vfx-water-host" aria-hidden="true" style={WATER_HOST_STYLE} />')
+    expect(uw).toContain('const hostRef = useMemo(() => ({ get current() { return waterRef.current } }), [])') // l'eau va dans ce calque, jamais au-dessus du texte
+    const reader = lire('./StoryReader.jsx')
+    expect(reader.indexOf('\n    <VfxOverlay')).toBeLessThan(reader.indexOf('\n    <main'))
+    expect(reader.indexOf('\n    <VfxOverlay')).toBeGreaterThan(0)
+    // Sous-marin (étape 4 bis) : titre de chapitre sans fond pendant le sous-marin.
+    expect(lire('../styles/vfx.css')).toContain('.vfx-water-host:has([data-vfx-underwater]) ~ .story-reader .story-reader__chapter-float[data-mode="sticky"] {\n  background: transparent;\n}')
     const hook = lire('./vfx/useParticleEffect.js')
     expect(hook).toContain('if (withBand) applyTextBand(hostRef.current, textBand(r))')
     expect(hook).toContain('getElement: () => vfxRef.current.focus?.getElement?.() ?? null,')
-    expect(hook).toContain('getBackdropRect: () => vfxRef.current.getFocusBackdropRect?.() ?? null,')
     expect(hook).toContain('inst.end()')                            // fin de bloc : arrêt naturel
     expect(hook).toContain('for (const inst of [...live]) inst.kill()') // on quitte : tout retiré
     expect(hook).toContain('&& !v.moinsEffets)')                    // pas de geste avec Moins d'effets
