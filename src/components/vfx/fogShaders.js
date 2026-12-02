@@ -2,7 +2,9 @@
 // (30/11/2026). Repris du laboratoire (version 1795623183-ae00, `GLSL_V`, `HEAD`, `FS`),
 // en ne gardant QUE la partie brouillard (le labo partageait ces programmes avec la
 // fumée, le feu et la machine : `uKind`). Le feu et la machine ajouteront la leur à
-// l'étape 5. Résultat identique au labo, pixel par pixel (banc de Claude, vrai Chrome).
+// l'étape 5. Résultat identique au labo, pixel par pixel (banc de Claude, vrai Chrome),
+// jusqu'à l'étape 4 ter : la fonction de hasard a changé (voir `hash` plus bas), le
+// caractère est le même, les motifs sont placés autrement.
 //
 // Simulation : grille d'air basse résolution (vitesse), vorticité (petits tourbillons),
 // pression (écoulement réaliste), puis la brume est transportée et revient lentement
@@ -26,7 +28,14 @@ float zoneW(vec2 uv){ vec2 p = vec2(uv.x * uAspect, uv.y); vec2 c = vec2(uZone.x
 float lineW(vec2 uv){ vec2 p = vec2(uv.x * uAspect, uv.y), a = vec2(uLine.x * uAspect, uLine.y), b = vec2(uLine.z * uAspect, uLine.w);
   vec2 ab = b - a; float t = clamp(dot(p - a, ab) / max(dot(ab, ab), 1e-5), 0., 1.); float d = length(p - (a + ab * t));
   return exp(-d * d / (uLineR * uLineR)) * (1. - pow(abs(t - .5) * 2., 3.)) * uLineOn; }
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+// Hasard des motifs (étape 4 ter, 02/12/2026). Celui du labo multipliait par de grands
+// nombres (× 456) puis amplifiait l'erreur d'arrondi environ cent fois : sur la puce
+// Mali-G715 du Pixel de Pierre, un même point du motif recevait deux valeurs de part et
+// d'autre d'une ligne (« couture » verticale qui glisse). Version retenue par Pierre sur
+// son téléphone (« E ») : coordonnées bornées, petits multiplicateurs (méthode « sans
+// sinus » de Dave Hoskins). Pas de calcul en nombres entiers : sur cette puce, ils ne
+// dessinaient rien du tout (essais B et C du 01/12).
+float hash(vec2 p){ p = mod(p, 1024.); vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6. - 15.) + 10.);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y); }
 float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + vec2(1.7, 9.2); a *= .5; } return s; }
