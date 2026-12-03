@@ -1,0 +1,294 @@
+{
+ "id": "test-feu-test-feu",
+ "title": "TEST FEU",
+ "author": "Claude (texte de test)",
+ "published": true,
+ "sounds": [],
+ "segments": [
+  {
+   "id": "seg_test_0",
+   "lines": [],
+   "text": "La pièce sentait la cire et le bois humide.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": true,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_1",
+   "lines": [],
+   "text": "Une bougie tremblait sur la table, seule lumière de la nuit.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_2",
+   "lines": [],
+   "text": "Il approcha la main de la flamme sans la toucher.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_3",
+   "lines": [],
+   "text": "Dehors, le vent cherchait une fente dans les volets.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_4",
+   "lines": [],
+   "text": "Elle relut la lettre une dernière fois.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_5",
+   "lines": [],
+   "text": "Puis elle la plia en quatre, lentement.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_6",
+   "lines": [],
+   "text": "La cheminée reprit d'un coup, comme réveillée.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_7",
+   "lines": [],
+   "text": "Les bûches craquaient, une à une, en jetant des éclats.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_8",
+   "lines": [],
+   "text": "Ils s'assirent tout près, les mains tendues vers la chaleur.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_9",
+   "lines": [],
+   "text": "Personne ne parlait ; le feu parlait pour eux.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_10",
+   "lines": [],
+   "text": "Une étincelle sauta jusqu'au tapis et mourut aussitôt.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_11",
+   "lines": [],
+   "text": "Le vieil homme raconta l'hiver où tout avait gelé.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_12",
+   "lines": [],
+   "text": "Au loin, une cloche sonna onze coups.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_13",
+   "lines": [],
+   "text": "Puis le toit de la grange s'embrasa.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_14",
+   "lines": [],
+   "text": "Les flammes montaient plus haut que les arbres.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_15",
+   "lines": [],
+   "text": "On entendait les poutres céder dans un grondement sourd.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_16",
+   "lines": [],
+   "text": "La chaleur repoussait tout le monde vers la route.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_17",
+   "lines": [],
+   "text": "Quelqu'un criait des noms dans la fumée.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_18",
+   "lines": [],
+   "text": "Les seaux passaient de main en main, inutiles.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_19",
+   "lines": [],
+   "text": "Au matin, il ne restait que des braises.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_20",
+   "lines": [],
+   "text": "Le silence revint avec le jour.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_21",
+   "lines": [],
+   "text": "La scène s'alluma sous les projecteurs.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_22",
+   "lines": [],
+   "text": "Un nuage blanc jaillit des coulisses.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_23",
+   "lines": [],
+   "text": "Les danseurs disparurent dans la brume.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_24",
+   "lines": [],
+   "text": "La musique enflait, la salle retenait son souffle.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_25",
+   "lines": [],
+   "text": "Un second jet, plus dense, envahit la scène.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_26",
+   "lines": [],
+   "text": "On ne voyait plus que des silhouettes.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  },
+  {
+   "id": "seg_test_27",
+   "lines": [],
+   "text": "Puis tout s'arrêta, et la salle applaudit.",
+   "breakAt": null,
+   "isLeader": true,
+   "isChapter": false,
+   "audioEvents": []
+  }
+ ],
+ "soundTracks": [],
+ "vfxTracks": [
+  {
+   "id": "vfx_test_1",
+   "type": "fire",
+   "mode": "bougie",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_1",
+   "endSegmentId": "seg_test_5"
+  },
+  {
+   "id": "vfx_test_2",
+   "type": "fire",
+   "mode": "brasier",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_6",
+   "endSegmentId": "seg_test_11"
+  },
+  {
+   "id": "vfx_test_3",
+   "type": "fire",
+   "mode": "inferno",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_13",
+   "endSegmentId": "seg_test_19"
+  }
+ ]
+}

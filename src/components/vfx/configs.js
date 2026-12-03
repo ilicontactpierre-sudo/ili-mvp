@@ -11,8 +11,9 @@
 // ── Durées des fondus (ms) ──
 export const FADE_IN       = 6000   // brouillard (labo, étape 3 : inchangé)
 export const FADE_OUT      = 7000
-export const FIRE_FADE_IN  = 2500
-export const FIRE_FADE_OUT = 3500
+export const FIRE_FADE_IN  = 3000   // étape 5 (labo) : le feu prend
+export const FIRE_FADE_OUT = 4000   // étape 5 (labo) ; les braises s'éteignent en 3 s
+export const EMBERS_FADE  = 3000
 export const RAIN_FADE_IN  = 1200   // étape 2 (labo) : la pluie commence goutte à goutte
 export const RAIN_FADE_OUT = 4000   // pendant que les dernières gouttes tombent
 export const SNOW_FADE_IN  = 7000   // étape 2 (labo)
@@ -197,15 +198,39 @@ export function underwaterConfig(mode, isDark) {
 // au changement de segment. L'eau elle-même n'est pas atténuée (c'est un fond).
 export const UW_MOINS = { speed: 0.5, part: 0.25, amp: 0.3 }
 
-// ── Feu : couleurs et intensités (bougie par défaut) ──
-export function fireConfig(mode, isDark) {
-  const m = mode || 'bougie'
-  return {
-    mode: m,
-    fa:  isDark ? '210,100,5'  : '160,70,0',
-    fb2: isDark ? '230,140,10' : '180,100,0',
-    fc2: isDark ? '255,80,0'   : '200,40,0',
-    baseIntensity: m === 'bougie' ? 0.32 : m === 'brasier' ? 0.80 : 1.0,
-    topIntensity:  m === 'brasier' ? 0.45 : m === 'inferno' ? 0.75 : 0,
-  }
+// ── Feu fluide (étape 5, 03/12/2026) : réglages du laboratoire (`fogC` sorte 2, `fireC`,
+// `embersLayer`, version 1795623183-ae00). Mode inconnu ou vide : bougie (comme avant).
+// heat : chaleur du foyer ; buoy : poussée de l'air chaud ; fire = [hauteur du foyer,
+// fréquence des langues, largeur si foyer unique (bougie), refroidissement] ; glow : lueur
+// sur la page ; pool : lueur ronde (bougie) ou nappe venue du bas ; burst = [écart
+// minimal et maximal entre deux gerbes (ms), puissance] (fréquences gardées le 03/12).
+export const FIRE_MODES = {
+  bougie:  { heat: 0.9,  buoy: 0.4,  fire: [0.025, 3, 0.07, 1.7], glow: 0.55, pool: 1, burst: [9000, 18000, 0.5] },
+  brasier: { heat: 0.75, buoy: 0.46, fire: [0.03, 9, 0, 2.1],     glow: 0.3,  pool: 0, burst: [4000, 10000, 1.6] },
+  inferno: { heat: 0.8,  buoy: 0.54, fire: [0.04, 7.5, 0, 1.75],  glow: 0.45, pool: 0, burst: [2500, 7000, 1.7] },
+}
+export function fireConfig(mode) {
+  const m = FIRE_MODES[mode] ? mode : 'bougie'
+  return { mode: m, ...FIRE_MODES[m] }
+}
+// Simulation du feu (labo) : tourbillons 18 × 0,7, mouvement de fond 1 × 0,35, pas de
+// poussée du texte, amortissement 0,8.
+export const FIRE_PARAMS = { damp: 0.8, curl: 18 * 0.7, amb: 0.35 }
+// « Moins d'effets » (labo, décision du 03/12 : SANS l'atténuation CSS 0,35, sinon le feu
+// disparaît presque) : remous et tourbillons à 40 %, vacillement à 25 %, ni baisses
+// soudaines ni gerbes, braises 4 fois moins nombreuses et 2 fois plus lentes, pas de
+// braises floues, aucune réaction au changement de segment.
+export const FIRE_MOINS = { amb: 0.4, curl: 0.4, flick: 0.25, part: 0.25, speed: 0.5 }
+// Braises (labo, `embersLayer`) : emb = braises par seconde × 2, bok = grosses braises
+// floues, h = hauteur d'où elles partent, dust = poussière de braises, fx = écart des
+// étincelles d'une gerbe.
+export const EMBERS_MODES = {
+  bougie:  { emb: 8,   bok: 1,  h: 0.03, dust: 24,  fx: 0.5 },
+  brasier: { emb: 100, bok: 8,  h: 0.12, dust: 110, fx: 0.3 },
+  inferno: { emb: 180, bok: 14, h: 0.25, dust: 170, fx: 0.3 },
+}
+export function embersColors(isDark) {
+  return isDark
+    ? { lines: ['255,206,130', '255,140,60', '220,80,30'], maxA: 0.9, bok: '255,170,90', dustA: '255,190,110', dustB: '255,150,80', bokA: 0.16, dustK: 0.75 }
+    : { lines: ['190,70,15', '190,70,15', '170,60,15'], maxA: 0.6, bok: '220,110,40', dustA: '190,80,20', dustB: '170,60,15', bokA: 0.1, dustK: 0.5 }
 }

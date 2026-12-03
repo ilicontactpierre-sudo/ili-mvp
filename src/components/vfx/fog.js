@@ -119,7 +119,11 @@ export function openFogGl(canvas) {
 
 // La simulation elle-même. Lance une erreur si un programme ne se compile pas ou si une
 // texture ne peut pas servir de cible (l'appelant passe alors au secours).
-export function createFogSim(gl, { W, H, mist = FOG_GRID.mist }) {
+// Étape 5 (feu) : `programs` (FOG_PROGRAMS par défaut, FIRE_PROGRAMS pour le feu) ; à
+// chaque image, `extra` (valeurs propres au feu, envoyées à tous les programmes) et
+// `forceDye` (le programme `force` lit aussi la chaleur). Sans eux, rien ne change pour
+// le brouillard.
+export function createFogSim(gl, { W, H, mist = FOG_GRID.mist, programs = FOG_PROGRAMS }) {
   const prog = {}
   const shaders = []
   const sh = (type, src) => {
@@ -129,7 +133,7 @@ export function createFogSim(gl, { W, H, mist = FOG_GRID.mist }) {
     return x
   }
   const vs = sh(gl.VERTEX_SHADER, FOG_VERTEX)
-  for (const [k, src] of Object.entries(FOG_PROGRAMS)) {
+  for (const [k, src] of Object.entries(programs)) {
     const pr = gl.createProgram(); gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FOG_HEAD + src)); gl.linkProgram(pr)
     if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr) || 'program')
     const u = {}, n = gl.getProgramParameter(pr, gl.ACTIVE_UNIFORMS)
@@ -188,14 +192,14 @@ export function createFogSim(gl, { W, H, mist = FOG_GRID.mist }) {
     get size() { return { ...s } },
     // Brume de départ (déjà là, calée sur le texte), comme le labo.
     init(u) {
-      base = common(u)
+      base = { ...common(u), ...u.extra }
       run('init', dye.a, { uDens: u.dens })
     },
     // Une image de simulation, puis affichage sur la toile (taille DW × DH).
     step(u) {
-      base = common(u)
+      base = { ...common(u), ...u.extra }
       const simT = [1 / s.SW, 1 / s.SH], dyeT = [1 / s.DW, 1 / s.DH]
-      run('force', vel.b, { uDt: u.dt, uLineVel: u.lineVel, uForce: u.force, uAmb: u.amb, uChase: u.chase, uP0: u.P[0], uP1: u.P[1], uP2: u.P[2], uPw: u.w }, { uVel: vel.a }); vel.swap()
+      run('force', vel.b, { uDt: u.dt, uLineVel: u.lineVel, uForce: u.force, uAmb: u.amb, uChase: u.chase, uP0: u.P[0], uP1: u.P[1], uP2: u.P[2], uPw: u.w }, u.forceDye ? { uVel: vel.a, uDye: dye.a } : { uVel: vel.a }); vel.swap()
       run('curl', curl, {}, { uVel: vel.a })
       run('vort', vel.b, { uDt: u.dt, uC: u.curl }, { uVel: vel.a, uCurl: curl }); vel.swap()
       run('div', div, {}, { uVel: vel.a })

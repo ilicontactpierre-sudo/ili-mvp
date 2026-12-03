@@ -9,6 +9,7 @@ export function makeFakeEnv({ seed = 1 } = {}) {
     get(t, k) {
       if (k in t) return t[k]
       if (k === 'createRadialGradient') return () => ({ addColorStop() {} })
+      if (k === 'createImageData') return (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }) // feu de secours (étape 5)
       return (...a) => ops.push([tag, String(k), a])
     },
     set(t, k, v) { t[k] = v; ops.push([tag, String(k) + '=', [v]]); return true },
@@ -21,6 +22,7 @@ export function makeFakeEnv({ seed = 1 } = {}) {
       animations: [],
       get offsetHeight() { return 0 },
       appendChild(c) { c.parent = node; node.children.push(c); return c },
+      insertBefore(c, ref) { c.parent = node; const i = node.children.indexOf(ref); if (i < 0) node.children.push(c); else node.children.splice(i, 0, c); return c }, // étape 5
       remove() { if (node.parent) node.parent.children = node.parent.children.filter(x => x !== node); node.parent = null },
       animate(frames, opts) { node.animations.push({ frames, opts }) },
     }

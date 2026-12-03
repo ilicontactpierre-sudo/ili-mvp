@@ -109,3 +109,63 @@ export const FOG_PROGRAMS = {
     float a = clamp(d, 0., 1.) * uOp;
     o = vec4(uCol * a, a); }`,
 }
+
+// ───────── Feu fluide (étape 5, 03/12/2026) ─────────
+// Repris du laboratoire (`fogC`, sorte 2 = feu, version 1795623183-ae00) : même simulation
+// que le brouillard (curl, vort, div, scale, jacobi, grad, advect inchangés), avec quatre
+// programmes propres au feu. Ce sont les branches « feu » des programmes du labo
+// (`uKind` = 2), sans les branches des autres sortes : le calcul est le même.
+//  - force : l'air chaud monte et se tord un peu ; la gerbe pousse vers le haut ; jamais
+//    d'emballement de vitesse. Le texte ne pousse PAS l'air du feu (labo : force 0).
+//  - dye : la texture porte la fumée (x) et la chaleur (y) ; foyer au ras du bas, chaleur
+//    inégale qui bouge (les langues), refroidissement en montant, par plaques.
+//  - init : rien au départ (le feu prend).
+//  - show : rampe de couleur du feu, lueur sur la page, fumée teintée par le feu, tramage.
+//    Thème sombre : à mélanger en « écran » ; clair : en « produit » (calque du feu).
+// Le hasard est celui de FOG_HEAD (règle du 03/12 : pas de grands multiplicateurs ni de
+// nombres entiers, puce Mali-G715 du Pixel).
+const FIRE_U = `uniform float uFHeat, uFBuoy, uFFlick, uFGlow, uFPool, uFLT, uFGust; uniform vec4 uFire, uFBurst;
+`
+export const FIRE_PROGRAMS = {
+  ...FOG_PROGRAMS,
+  force: FIRE_U + `uniform sampler2D uVel, uDye; uniform float uAmb;
+  void main(){ vec2 v = texture(uVel, vUv).xy;
+    float T = texture(uDye, vUv).y;   // l'air chaud monte, et se tord un peu
+    v.y += T * uFBuoy * uDt * 60. + exp(-pow((vUv.x - uFBurst.x) * uAspect / uFBurst.z, 2.)) * smoothstep(.3, 0., vUv.y) * uFBurst.y * uDt * 60. * .5;
+    v.x += ((noise(vUv * vec2(7., 3.) + vec2(0., -uTime * .9)) - .5) * 1.4 * uFBuoy + uFGust * 3.) * T * uDt * 60.;
+    vec2 p = vUv * vec2(uAspect, 1.) * 6.2832; float t = uTime;
+    v *= min(1., 26. / max(length(v), 1e-3));   // jamais d'emballement de vitesse
+    vec2 a = vec2(.6 * 1.9 * sin(1.3 * p.x + .21 * t) * cos(1.9 * p.y - .17 * t) + .4 * 1.1 * sin(2.7 * p.x - .23 * t + 1.) * cos(1.1 * p.y + .29 * t),
+                -(.6 * 1.3 * cos(1.3 * p.x + .21 * t) * sin(1.9 * p.y - .17 * t) + .4 * 2.7 * cos(2.7 * p.x - .23 * t + 1.) * sin(1.1 * p.y + .29 * t)));
+    v += a * uAmb * uDt * 2.2; o = vec4(v, 0, 1); }`,
+  dye: FIRE_U + `uniform sampler2D uVel, uSrc; uniform vec2 uSimT;
+  void main(){ vec2 c = vUv - uDt * texture(uVel, vUv).xy * uSimT;
+    vec4 nb4 = texture(uSrc, c + vec2(uT.x, 0)) + texture(uSrc, c - vec2(uT.x, 0)) + texture(uSrc, c + vec2(0, uT.y)) + texture(uSrc, c - vec2(0, uT.y));
+    vec4 s = vec4(texture(uSrc, c).x * .8 + nb4.x * .05, texture(uSrc, c).y * .9 + nb4.y * .025, 0, 0);   // la chaleur se diffuse, la fumée garde ses volutes
+    float T = s.y, sm = s.x, x = vUv.x * uAspect;
+    // foyer : bande au ras du bas de l'écran, chaleur inégale qui bouge (d'où les langues)
+    float src = smoothstep(uFire.x, 0., vUv.y) * (.08 + .92 * smoothstep(.3, .85, noise(vec2(x * uFire.y, uTime * .4)) * .7 + noise(vec2(x * uFire.y * 2.3 + 5., uTime * .8)) * .3));
+    if (uFire.z > 0.) src *= exp(-pow((vUv.x - .5) * uAspect / uFire.z, 2.));
+    T += src * uFHeat * uFFlick * uDt * 9. + exp(-pow((vUv.x - uFBurst.x) * uAspect / uFBurst.z, 2.)) * smoothstep(uFire.x * 1.6, 0., vUv.y) * uFBurst.y * uDt * 16.;
+    float Tn = T * exp(-uDt * uFire.w * 1.05 * (.5 + noise(vUv * vec2(9., 5.) + vec2(0., -uTime * 1.3)))) - uDt * .05;   // refroidit en montant, par plaques, en douceur
+    Tn = max(Tn, 0.); sm += (T - Tn) * 1.1; T = Tn;
+    sm *= 1. - uDt * .3;
+    o = vec4(max(sm, 0.), clamp(T, 0., 1.6), 0, 1); }`,
+  init: `void main(){ o = vec4(0, 0, 0, 1); }`,
+  show: FIRE_U + `uniform sampler2D uSrc;
+  vec3 ramp(float h){ vec3 c = mix(vec3(0.), vec3(.45, .04, .0), smoothstep(.02, .3, h)); c = mix(c, vec3(1., .3, .03), smoothstep(.25, .62, h));
+    c = mix(c, vec3(1., .6, .16), smoothstep(.6, .95, h)); return mix(c, vec3(1., .84, .55), smoothstep(1., 1.4, h)); }
+  void main(){ vec4 s = texture(uSrc, vUv); float T = s.y, sm = s.x;
+    vec2 e3 = uT * 3.; float smb = (sm * 2. + texture(uSrc, vUv + vec2(e3.x, 0)).x + texture(uSrc, vUv - vec2(e3.x, 0)).x + texture(uSrc, vUv + vec2(0, e3.y)).x + texture(uSrc, vUv - vec2(0, e3.y)).x) / 6.;
+    float sb = texture(uSrc, vUv - vec2(0, uT.y * 9.)).x, st = texture(uSrc, vUv + vec2(0, uT.y * 9.)).x;
+    float lit = clamp(.5 + (st - sb) * .5, 0., 1.);   // le dessous des volutes reçoit la lueur, le dessus reste dans l'ombre
+    float sa = smoothstep(0., 1., 1. - exp(-smb * 1.1));
+    float y = vUv.y, cx = (vUv.x - .5) * uAspect;
+    float pool = uFPool > .5 ? exp(-length(vec2(cx, y + .1)) * 2.3) : exp(-y * 2.6) * (.5 + .5 * exp(-cx * cx * 1.6));
+    vec3 glow = vec3(1., .42, .1) * pool * uFGlow * uFFlick;          // la lumière du feu sur la page
+    float e = smoothstep(.01, .5, T) * smoothstep(0., .12, T);
+    float dith = (hash(gl_FragCoord.xy + fract(uTime)) - .5) / 128.;  // tramage : supprime les bandes du dégradé
+    if (uFLT < .5) o = vec4(ramp(T) * e * .8 + glow + mix(vec3(.24, .24, .25), vec3(.42, .26, .15), exp(-y * 3.2) * (.6 + .4 * lit)) * sa * .5 * (1. - smoothstep(.45, .74, y)) + dith, 1.);
+    else { vec3 lf = mix(vec3(1., .72, .48), vec3(.98, .38, .08), smoothstep(.15, .9, T));
+      vec3 c = mix(vec3(1.), lf, e * .9) * (1. - vec3(.05, .3, .6) * min(1., pool * uFGlow * uFFlick * .9)) * (1. - .3 * sa * (1. - smoothstep(.45, .74, y))); o = vec4(c + dith, 1.); } }`,
+}

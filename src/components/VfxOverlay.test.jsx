@@ -31,10 +31,11 @@ const LAYERS = ['brouillard', 'feu', 'pluie', 'neige', 'sous l’eau', 'soleil']
 // Étape 2 (30/11/2026) : pluie et neige du labo, nouvelles empreintes (les 4 autres
 // sont inchangées). Étape 3 : brouillard du labo, nouvelle empreinte (les 5 autres
 // sont inchangées). Étape 4 : sous-marin du labo, nouvelle empreinte (les 5 autres
-// sont inchangées).
+// sont inchangées). Étape 5 : feu fluide du labo, nouvelle empreinte (les 5 autres sont
+// inchangées).
 const EXPECTED = {
   brouillard:   'dc16c951bf58d8cd',
-  feu:          'ec4d4b4ec18613f2',
+  feu:          '14ee9f7d4123b882',
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
   'sous l’eau': '4c82eb51b7b2f8ab',
@@ -76,9 +77,9 @@ describe('structure', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
     expect(z).toEqual([9500, 9400, 9300, 9200, 9100, 9000])
-    for (const i of [1, 5]) {
-      expect(layers[i]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
-    }
+    expect(layers[5]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
+    // Feu (étape 5) : calque vide, suivi du calque du feu (même hauteur), mélangé à la page.
+    expect(layers[1]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden"></div><div class="vfx-fire-host" aria-hidden="true" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
     // la zone intérieure porte la bande « texte protégé ».
     for (const i of [2, 3]) {
@@ -97,11 +98,13 @@ describe('structure', () => {
       expect(splitLayers(render('fog', 'léger')).layers[0]).toBe(splitLayers(render(null, null)).layers[0])
     }
   })
-  test('le feu change avec le mode (durées d’animation)', () => {
-    const fire = (m) => splitLayers(render('fire', m)).layers[1]
-    expect(fire('bougie')).toContain('fire-base-a 7.7s')
-    expect(fire('brasier')).toContain('fire-base-a 4.3s')
-    expect(fire('inferno')).toContain('fire-base-a 2.5s')
+  test('feu (étape 5) : rien n’est dessiné côté serveur ; mélange « écran » en sombre, « produit » en clair', () => {
+    for (const theme of THEMES) {
+      vi.stubGlobal('localStorage', { getItem: () => theme })
+      const l = splitLayers(render('fire', 'inferno')).layers[1]
+      expect(l).toBe(splitLayers(render(null, null)).layers[1])
+      expect(l).toContain(`mix-blend-mode:${theme === '{"isDark":false}' ? 'multiply' : 'screen'}`)
+    }
   })
 })
 
@@ -119,7 +122,6 @@ describe('gardes (lecture du code)', () => {
   })
   test('les effets se relancent sur les mêmes changements qu’avant', () => {
     const deps = (f) => [...lire(`./vfx/${f}`).matchAll(/\n {2}\}, \[([^\]]*)\]\)/g)].map((m) => m[1])
-    expect(deps('FireLayer.jsx')).toEqual(['activeType, activeMode'])
     // getSize ne change pas (sauf entrée / sortie du panneau de l'admin) : il ne relance rien.
     expect(deps('SunLayer.jsx')).toEqual(['activeType, activeMode, isDark, getSize'])
   })
@@ -134,6 +136,12 @@ describe('gardes (lecture du code)', () => {
     expect(fog).toContain("useParticleEffect({ type: 'fog', create: createFog, activeType, activeMode, hostRef, textBand: false })")
     expect(fog).toContain("<div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />")
     expect(fog).not.toContain('vfx-text-band')
+    // Feu (étape 5) : même branchement, sans bande CSS, dans son propre calque mélangé.
+    const fire = lire('./vfx/FireLayer.jsx')
+    expect(fire).toContain("useParticleEffect({ type: 'fire', create: createFire, activeType, activeMode, hostRef, textBand: false })")
+    expect(fire).toContain('const hostRef = useMemo(() => ({ get current() { return flameRef.current } }), [])')
+    expect(fire).toContain('mixBlendMode: vfx?.blend ?? \'screen\',')
+    expect(fire).not.toContain('vfx-text-band')
     // Sous-marin (étape 4) : même branchement, sans bande CSS, hôte = calque arrière.
     const uw = lire('./vfx/UnderwaterLayer.jsx')
     expect(uw).toContain("useParticleEffect({ type: 'underwater', create: createUnderwater, activeType, activeMode, hostRef, textBand: false })")

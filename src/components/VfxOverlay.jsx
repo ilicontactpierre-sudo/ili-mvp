@@ -28,6 +28,8 @@
 // ont leur propre boucle, qui s'arrête vraiment quand l'app est cachée.
 // Étape 3 (30/11/2026) : brouillard fluide du laboratoire (vfx/fog.js), WebGL2, avec
 // version de secours (vfx/fogFallback.js).
+// Étape 5 (03/12/2026) : feu fluide du laboratoire (vfx/fire.js, braises vfx/embers.js),
+// même simulation que le brouillard, avec version de secours (lueur et braises).
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'

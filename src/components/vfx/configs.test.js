@@ -8,14 +8,15 @@ import {
   EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
   FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
-  underwaterConfig, UW_MOINS, fireConfig,
+  underwaterConfig, UW_MOINS, fireConfig, FIRE_MODES, FIRE_PARAMS, FIRE_MOINS, EMBERS_MODES, EMBERS_FADE, embersColors,
 } from './configs'
 
 describe('durées et courbes des fondus', () => {
   test('valeurs d’origine', () => {
     expect([FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
       SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT])
-      .toEqual([6000, 7000, 2500, 3500, 1200, 4000, 7000, 9000, 4000, 5000, 14000, 10000])
+      .toEqual([6000, 7000, 3000, 4000, 1200, 4000, 7000, 9000, 4000, 5000, 14000, 10000])
+    expect(EMBERS_FADE).toBe(3000) // feu (étape 5, labo) : les braises s'éteignent en 3 s
     expect(EASE).toBe('cubic-bezier(0.37, 0, 0.63, 1)')
     expect(UW_EASE_IN).toBe('cubic-bezier(0.25, 0, 0.35, 1)')
   })
@@ -134,18 +135,29 @@ describe('sous l’eau (laboratoire, étape 4)', () => {
   })
 })
 
-describe('feu', () => {
-  test('intensités par mode, bougie par défaut', () => {
-    const pick = (c) => [c.mode, c.baseIntensity, c.topIntensity]
-    expect(pick(fireConfig('bougie', true))).toEqual(['bougie', 0.32, 0])
-    expect(pick(fireConfig('brasier', true))).toEqual(['brasier', 0.80, 0.45])
-    expect(pick(fireConfig('inferno', true))).toEqual(['inferno', 1.0, 0.75])
-    expect(pick(fireConfig(null, true))).toEqual(['bougie', 0.32, 0])
-    expect(pick(fireConfig('', true))).toEqual(['bougie', 0.32, 0])
+describe('feu fluide (laboratoire, étape 5)', () => {
+  test('réglages par mode (labo), bougie par défaut ; objet neuf à chaque appel', () => {
+    expect(FIRE_MODES).toEqual({
+      bougie:  { heat: 0.9,  buoy: 0.4,  fire: [0.025, 3, 0.07, 1.7], glow: 0.55, pool: 1, burst: [9000, 18000, 0.5] },
+      brasier: { heat: 0.75, buoy: 0.46, fire: [0.03, 9, 0, 2.1],     glow: 0.3,  pool: 0, burst: [4000, 10000, 1.6] },
+      inferno: { heat: 0.8,  buoy: 0.54, fire: [0.04, 7.5, 0, 1.75],  glow: 0.45, pool: 0, burst: [2500, 7000, 1.7] },
+    })
+    expect(fireConfig('inferno')).toEqual({ mode: 'inferno', ...FIRE_MODES.inferno })
+    for (const m of [null, '', 'inconnu', undefined]) expect(fireConfig(m)).toEqual({ mode: 'bougie', ...FIRE_MODES.bougie })
+    const a = fireConfig('brasier'); a.heat = 0
+    expect(fireConfig('brasier').heat).toBe(0.75)
   })
-  test('couleurs selon le thème', () => {
-    const pick = (c) => [c.fa, c.fb2, c.fc2]
-    expect(pick(fireConfig('brasier', true))).toEqual(['210,100,5', '230,140,10', '255,80,0'])
-    expect(pick(fireConfig('brasier', false))).toEqual(['160,70,0', '180,100,0', '200,40,0'])
+  test('simulation et « Moins d’effets » (labo)', () => {
+    expect(FIRE_PARAMS).toEqual({ damp: 0.8, curl: 18 * 0.7, amb: 0.35 })
+    expect(FIRE_MOINS).toEqual({ amb: 0.4, curl: 0.4, flick: 0.25, part: 0.25, speed: 0.5 })
+  })
+  test('braises par mode et couleurs selon le thème (labo)', () => {
+    expect(EMBERS_MODES).toEqual({
+      bougie:  { emb: 8,   bok: 1,  h: 0.03, dust: 24,  fx: 0.5 },
+      brasier: { emb: 100, bok: 8,  h: 0.12, dust: 110, fx: 0.3 },
+      inferno: { emb: 180, bok: 14, h: 0.25, dust: 170, fx: 0.3 },
+    })
+    expect(embersColors(true)).toEqual({ lines: ['255,206,130', '255,140,60', '220,80,30'], maxA: 0.9, bok: '255,170,90', dustA: '255,190,110', dustB: '255,150,80', bokA: 0.16, dustK: 0.75 })
+    expect(embersColors(false)).toEqual({ lines: ['190,70,15', '190,70,15', '170,60,15'], maxA: 0.6, bok: '220,110,40', dustA: '190,80,20', dustB: '170,60,15', bokA: 0.1, dustK: 0.5 })
   })
 })
