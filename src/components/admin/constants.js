@@ -253,7 +253,7 @@ export function getVfxClass(track) {
     }
     case 'typewriter': return `vfx-typewriter-${mode}`
     case 'erased':     return `vfx-erased-${mode}`
-    case 'glitch':     return `vfx-glitch-${mode}`
+    case 'glitch':     return '' // étape 6 bis : calque du glitch dans le segment lu (vfx/GlitchLayer.jsx)
     
     case 'flicker':   return 'vfx-flicker'
     case 'flash': {

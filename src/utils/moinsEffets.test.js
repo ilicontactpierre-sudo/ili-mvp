@@ -79,19 +79,21 @@ describe('Moins d’effets : ce que retirent les styles (vfx.css)', () => {
     const avant = css.slice(0, css.indexOf("« MOINS D'EFFETS »"))
     for (const cls of ['vfx-shake-normal', 'vfx-shake-normal-loop', 'vfx-shake-intense', 'vfx-shake-intense-loop',
       'vfx-tremble-slow', 'vfx-tremble-medium', 'vfx-tremble-fast', 'vfx-flicker', 'vfx-static',
-      'vfx-glitch-weak', 'vfx-glitch-normal', 'vfx-glitch-intense', 'vfx-flash-overlay']) {
+      'vfx-flash-overlay']) {
       expect(avant).toMatch(new RegExp(`\\.${cls}[\\s{,:]`))
     }
   })
 
-  it('glitch : les doubles colorés disparaissent', () => {
-    const r = regle('html.ili-moins-effets .vfx-glitch-intense::after')
-    expect(r).toContain('animation: none !important;')
-    expect(r).toContain('content: none !important;')
-    for (const n of ['weak', 'normal', 'intense']) {
-      expect(bloc).toContain(`html.ili-moins-effets .vfx-glitch-${n}::before`)
-      expect(bloc).toContain(`html.ili-moins-effets .vfx-glitch-${n}::after`)
-    }
+  // Étape 6 bis (07/12/2026, accord de Pierre) : le glitch n'est plus du CSS ; sa règle
+  // « Moins d'effets » vit dans son code (vfx/glitch.js), vérifié ici et par glitch.test.js.
+  it('glitch : plus aucun ancien CSS ; aucune rafale ni accroc avec « Moins d’effets »', () => {
+    expect(css).not.toMatch(/vfx-glitch-(weak|normal|intense|faible)/)
+    expect(css).not.toContain('data-vfx-text')
+    const src = lire('../components/vfx/glitch.js')
+    expect(src).toContain('const burst = () => {\n    if (!alive || moins()) return')                   // rafale refusée
+    expect(src).toContain('const frame = (k, n) => {\n    clear()\n    if (!alive || moins()) return')   // allumé pendant une rafale : copies retirées
+    expect(src).toContain('react() { if (!alive || moins()) return;')                                   // pas d'accroc
+    expect(lire('../components/vfx/GlitchLayer.jsx')).toContain('moins: () => isMoinsEffets()')
   })
 
   it('flash plein écran : retiré', () => {

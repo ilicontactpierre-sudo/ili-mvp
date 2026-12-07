@@ -5,6 +5,7 @@ import { applyEmojiMode } from '../utils/emojiDict.jsx'
 import { getVfxClass } from './admin/constants'
 import hapticEngine from '../engine/HapticEngine'
 import VfxOverlay from './VfxOverlay'
+import GlitchLayer from './vfx/GlitchLayer'
 import { NarrativeMemoryContext } from '../utils/inlineFunctions'
 import { useIsLightTheme } from '../utils/theme.js'
 import { isMoinsEffets } from '../utils/moinsEffets.js'
@@ -866,6 +867,8 @@ useEffect(() => {
           const staticTrack = getActiveTrack('static')
           const erasedTrack = getActiveTrack('erased')
           const flashTrack  = getActiveTrack('flash')
+          // Glitch (étape 6 bis) : calque des copies dans le segment lu (vfx/GlitchLayer.jsx)
+          const glitchTrack = getActiveTrack('glitch')
 
           return (
             <p
@@ -909,7 +912,6 @@ useEffect(() => {
                 ...(flashTrack ? { '--vfx-flash-color': flashTrack.color } : {}),
                 ...(dialogueBarOpacity[index] != null ? { '--dialogue-bar-opacity': dialogueBarOpacity[index] } : {}),
               }}
-              data-vfx-text={segment.text}
             >
               <span className="story-reader__segment-inner">
               {(() => {
@@ -931,6 +933,7 @@ useEffect(() => {
                 return renderMarkdown(segment.text, segment, dys1, { isFocused, keyPrefix: `s${index}_t${themeKey}_`, emojiMode })
               })()}
               </span>
+              {glitchTrack && <GlitchLayer key={`glitch_${segment.id}`} mode={glitchTrack.mode} />}
             </p>
           )
         })}
