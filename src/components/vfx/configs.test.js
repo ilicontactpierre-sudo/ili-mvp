@@ -6,7 +6,7 @@ import {
   FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
   EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
-  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig, SUN_LIGHT_K, SUN_MOINS,
+  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig, SUN_LIGHT_K, SUN_LIGHT_DUST, SUN_MOINS, SUN_CLOUD_GLOW, SUN_GUST, SUN_QUALITY,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, UW_MOINS, fireConfig, FIRE_MODES, FIRE_PARAMS, FIRE_MOINS, EMBERS_MODES, EMBERS_FADE, embersColors,
 } from './configs'
@@ -103,21 +103,26 @@ describe('neige (laboratoire, étape 2)', () => {
 })
 
 describe('soleil (laboratoire, étape 6)', () => {
-  test('modes du labo, sombre et clair', () => {
+  test('modes du labo en sombre ; en clair, couleurs dorées (choix C de Pierre, 07/12)', () => {
     expect(sunConfig('aube', true)).toEqual({ x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3, core: '255,214,160', hal: '255,150,70', sky: '255,120,70', mode: 'aube' })
-    expect(sunConfig('aube', false)).toEqual({ x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3, core: '255,190,120', hal: '255,170,90', sky: '250,170,120', mode: 'aube' })
+    expect(sunConfig('aube', false)).toEqual({ x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3, core: '255,196,110', hal: '255,176,78', sky: '255,192,118', mode: 'aube' })
     expect(sunConfig('zénith', true)).toEqual({ x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2, core: '255,250,228', hal: '255,226,150', sky: '255,232,180', mode: 'zénith' })
-    expect(sunConfig('zénith', false)).toEqual({ x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2, core: '255,226,160', hal: '255,214,130', sky: '255,226,160', mode: 'zénith' })
+    expect(sunConfig('zénith', false)).toEqual({ x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2, core: '255,228,140', hal: '255,212,108', sky: '255,224,140', mode: 'zénith' })
     expect(sunConfig('crépuscule', true)).toEqual({ x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34, core: '255,170,110', hal: '255,112,60', sky: '170,70,100', mode: 'crépuscule' })
-    expect(sunConfig('crépuscule', false)).toEqual({ x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34, core: '255,150,90', hal: '245,130,70', sky: '235,140,130', mode: 'crépuscule' })
+    expect(sunConfig('crépuscule', false)).toEqual({ x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34, core: '255,164,84', hal: '250,142,60', sky: '245,162,108', mode: 'crépuscule' })
   })
   test('mode inconnu : zénith ; sombre par défaut', () => {
     expect(sunConfig(null)).toEqual(sunConfig('zénith', true))
     expect(sunConfig('inconnu', false)).toEqual(sunConfig('zénith', false))
   })
-  test('thème clair plus discret ; « Moins d’effets » = règle du labo', () => {
-    expect(SUN_LIGHT_K).toBe(0.62)
-    expect(SUN_MOINS).toEqual({ speed: 0.5, rays: 0.6, part: 0.25 })
+  test('thème clair (choix C) ; « Moins d’effets » ; qualité automatique', () => {
+    expect(SUN_LIGHT_K).toBe(1)
+    expect(SUN_LIGHT_DUST).toBe(0.75)
+    expect(SUN_QUALITY).toEqual({ warmupMs: 3000, windows: 2 })
+    expect(SUN_MOINS).toEqual({ speed: 0.5, rays: 0.6, part: 0.25, intensity: 0.4 })
+    // retouches après l'essai de Pierre sur le Pixel (07/12)
+    expect(SUN_CLOUD_GLOW).toBe(0.73)
+    expect(SUN_GUST).toEqual({ radius: 1.5, glint: 0.9, fade: 0.8 })
   })
   test('chaque appel renvoie un objet neuf', () => {
     sunConfig('aube').x = 9

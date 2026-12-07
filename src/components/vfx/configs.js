@@ -131,17 +131,17 @@ export const MOINS_PART = 0.4
 const SUN = {
   aube: {
     dark:  { core: '255,214,160', hal: '255,150,70',  sky: '255,120,70' },
-    light: { core: '255,190,120', hal: '255,170,90',  sky: '250,170,120' },
+    light: { core: '255,196,110', hal: '255,176,78',  sky: '255,192,118' },
     x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3,
   },
   zénith: {
     dark:  { core: '255,250,228', hal: '255,226,150', sky: '255,232,180' },
-    light: { core: '255,226,160', hal: '255,214,130', sky: '255,226,160' },
+    light: { core: '255,228,140', hal: '255,212,108', sky: '255,224,140' },
     x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2,
   },
   crépuscule: {
     dark:  { core: '255,170,110', hal: '255,112,60',  sky: '170,70,100' },
-    light: { core: '255,150,90',  hal: '245,130,70',  sky: '235,140,130' },
+    light: { core: '255,164,84',  hal: '250,142,60',  sky: '245,162,108' },
     x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34,
   },
 }
@@ -151,12 +151,30 @@ export function sunConfig(mode, isDark = true) {
   const { dark, light, ...rest } = SUN[m]
   return { ...rest, ...(isDark ? dark : light), mode: m }
 }
-// En thème clair, la lumière teinte le papier : plus discrète (labo : k = 0,62).
-export const SUN_LIGHT_K = 0.62
+// Thème clair : la lumière teinte le papier. Labo : k = 0,62, couleurs rosées, poussières
+// à 50 % : presque invisible sur le Pixel. Choix « C » de Pierre (07/12/2026, comparaison
+// de 4 dosages) : lumière à pleine force, couleurs plus dorées, poussières à 75 %.
+export const SUN_LIGHT_K = 1
+export const SUN_LIGHT_DUST = 0.75
 // « Moins d'effets » (règle du labo seule, sans atténuation CSS : décision du 07/12) :
 // mouvements à moitié, rayons immobiles et à 60 %, 1/4 des poussières (toujours les
 // mêmes), ni nuage ni tourbillon au changement de segment.
-export const SUN_MOINS = { speed: 0.5, rays: 0.6, part: 0.25 }
+// Décision du 07/12 après essai sur le Pixel : en plus, tout le soleil à 40 % (intensité
+// du labo, que l'étape 6 avait oubliée).
+export const SUN_MOINS = { speed: 0.5, rays: 0.6, part: 0.25, intensity: 0.4 }
+// Retouches du 07/12/2026 après l'essai de Pierre sur le Pixel (le labo les rendait
+// presque invisibles) :
+//  - nuage : la lumière entière baisse au passage (de 18 à 40 % au plus fort, selon le
+//    nuage), plus seulement les rayons ;
+//  - tourbillon : zone 1,5 fois plus large, et les poussières soufflées s'allument un
+//    instant (elles « attrapent la lumière »), puis s'éteignent en ~0,8 s.
+export const SUN_CLOUD_GLOW = 0.73
+export const SUN_GUST = { radius: 1.5, glint: 0.9, fade: 0.8 }
+// Qualité automatique du soleil (07/12 : le Pixel était descendu à « netteté 1 » à
+// cause du chargement de la page) : rien n'est mesuré pendant les 3 premières secondes,
+// ni pendant 3 s après chaque retour dans l'app, et il faut deux mesures lentes
+// d'affilée (2 × 1,5 s) pour baisser d'un cran.
+export const SUN_QUALITY = { warmupMs: 3000, windows: 2 }
 
 // ── Sous l'eau (étape 4, 01/12/2026 : réglages du laboratoire, `underwaterB`, version
 // 1795623183-ae00, validée par Pierre le 26/11) ──

@@ -139,16 +139,26 @@ describe('thème', () => {
     expect(f.stops).toHaveLength(0)            // aucune peinture sans changement
     f.dark = false
     f.advance(1000 / 60)
-    expect(f.stops.some(c => c.startsWith('rgba(255,190,120,'))).toBe(true)   // cœur, clair
+    expect(f.stops.some(c => c.startsWith('rgba(255,196,110,'))).toBe(true)   // cœur, clair (doré)
     expect(f.stops.some(c => c.startsWith('rgba(255,214,160,'))).toBe(false)
     expect(f.stops).toContain('rgba(170,120,60,1)')                         // poussière, clair
     expect(s._state().dark).toBe(false)
   })
-  test('thème clair : lumière à 62 %', () => {
-    const f = setup()
-    f.dark = false
-    f.make('aube')
-    expect(f.stops).toContain(`rgba(255,190,120,${0.92 * 0.62})`)
+  test('thème clair (choix C) : lumière à pleine force, couleurs dorées, poussières à 75 % de leur force en sombre', () => {
+    const run = (dark) => {
+      const f = setup()
+      f.dark = dark
+      const s = f.make('aube')
+      const tag = f.tag(s._wrap.children[3])
+      f.advance(3000)
+      const ops = f.ops.filter(o => o[0] === tag)
+      return { f, alphas: ops.filter((o, i) => o[1] === 'globalAlpha=' && ops[i + 1]?.[1] === 'drawImage').map(o => o[2][0]) }
+    }
+    const L = run(false), D = run(true)
+    expect(L.f.stops).toContain('rgba(255,196,110,0.92)')
+    expect(L.alphas.length).toBe(D.alphas.length)
+    expect(L.alphas.length).toBeGreaterThan(0)
+    L.alphas.forEach((a, i) => expect(a).toBeCloseTo(D.alphas[i] * 0.75, 12))
   })
   test('poussières : « lighter » en sombre, remis une seule fois en clair', () => {
     const f = setup()
@@ -178,8 +188,10 @@ describe('nuage', () => {
     f.advance(40)
     const ev = s._state().cloudEv
     expect(ev).not.toBe(null)
-    f.advance(ev.dur / 2)
-    expect(Number(g.style.opacity)).toBeLessThan(0.98)
+    f.advance(ev.dur / 2 - 1000 / 60)
+    // au plus fort, toute la lumière baisse : 1 − profondeur × 0,73 (de 18 à 40 %)
+    expect(Number(g.style.opacity)).toBeCloseTo(1 - ev.depth * 0.73, 2)
+    expect(Number(g.style.opacity)).toBeLessThan(0.82)
     f.advance(ev.dur / 2 + 40)
     expect(s._state().cloudEv).toBe(null)
     expect(s._state().cloud).toBe(1)
@@ -208,7 +220,7 @@ describe('« Moins d’effets » (règle du labo seule)', () => {
     const s = f.make('zénith')
     const [, rB, rA, dust] = s._wrap.children
     f.advance(40000)
-    for (let k = 0; k < 80; k++) { f.advance(500); expect(s._state().cloudEv).toBe(null); expect(s._wrap.children[0].style.opacity).toBe('1') }
+    for (let k = 0; k < 80; k++) { f.advance(500); expect(s._state().cloudEv).toBe(null); expect(s._wrap.children[0].style.opacity).toBe('0.4') }
     expect(rA.style.transform).toMatch(/rotate\(0rad\)$/)
     expect(rB.style.transform).toMatch(/rotate\(0rad\)$/)
     expect(s._state().cloudEv).toBe(null)
@@ -217,11 +229,48 @@ describe('« Moins d’effets » (règle du labo seule)', () => {
     expect(st.nKeep).toBe(15)
     expect(setup().make('aube')._state().nKeep).toBe(12) // 46 × 0,25 = 11,5 : arrondi au plus proche
     // opacité des rayons : celle du mode normal × 0,6
-    expect(Number(rA.style.opacity)).toBeLessThanOrEqual(0.6 + 1e-9)
+    expect(Number(rA.style.opacity)).toBeLessThanOrEqual(0.6 * 0.4 + 1e-9)
+    expect(Number(rB.style.opacity)).toBeLessThanOrEqual(0.6 * 0.4 + 1e-9)
     // jamais plus de nKeep poussières par image
     f.ops.length = 0
     f.advance(1000 / 60)
     expect(f.draws(f.tag(dust)).length).toBeLessThanOrEqual(st.nKeep)
+    // tout le soleil à 40 % : aucune poussière plus forte que 0,4
+    // (la dernière remise à 1, après le dessin, ne compte pas)
+    const ops = f.ops.filter(o => o[0] === f.tag(dust))
+    const alphas = ops.filter((o, i) => o[1] === 'globalAlpha=' && ops[i + 1]?.[1] === 'drawImage').map(o => o[2][0])
+    expect(alphas.length).toBeGreaterThan(0)
+    expect(Math.max(...alphas)).toBeLessThanOrEqual(0.4 + 1e-9)
+  })
+  test('« Moins d’effets » : poussières à 40 % de leur force (même départ, première image)', () => {
+    const first = (lo) => {
+      const f = setup({ seed: 9 })
+      f.lo = lo
+      const s = f.make('zénith')
+      const tag = f.tag(s._wrap.children[3])
+      f.ops.length = 0
+      f.advance(1000 / 60)
+      const ops = f.ops.filter(o => o[0] === tag)
+      return ops.filter((o, i) => o[1] === 'globalAlpha=' && ops[i + 1]?.[1] === 'drawImage').map(o => o[2][0])
+    }
+    const N = first(false), L = first(true)
+    expect(L.length).toBeGreaterThan(0)
+    // mêmes premières poussières : à la première image, chacune ≈ 0,4 × sa force normale
+    // (le scintillement, ralenti de moitié, décale un peu chaque valeur)
+    L.forEach((a, i) => { expect(a / N[i]).toBeGreaterThan(0.3); expect(a / N[i]).toBeLessThan(0.6) })
+  })
+  test('« Moins d’effets » allumé puis éteint en cours de route : intensité suivie à l’image près', () => {
+    const f = setup()
+    const s = f.make('aube')
+    const g = s._wrap.children[0]
+    f.advance(1000)
+    expect(g.style.opacity).toBe('1')
+    f.lo = true
+    f.advance(1000 / 60)
+    expect(g.style.opacity).toBe('0.4')
+    f.lo = false
+    f.advance(1000 / 60)
+    expect(g.style.opacity).toBe('1')
   })
   test('pile au basculement : seules les poussières gardées bougent ; aucun tourbillon', () => {
     const f = setup()
@@ -251,6 +300,49 @@ describe('changement de segment', () => {
     expect(g.dur).toBeGreaterThanOrEqual(1600)
     f.advance(g.dur + 20)
     expect(s._state().gust).toBe(null)
+  })
+  test('les poussières soufflées s’allument un instant, puis s’éteignent', () => {
+    const f = setup()
+    const s = f.make('zénith')
+    f.advance(2000)
+    s.react()
+    const g = s._state().gust
+    expect(g.r).toBeGreaterThanOrEqual(110 * 1.5)
+    expect(g.r).toBeLessThanOrEqual(190 * 1.5)
+    // hasard forcé : zone la plus petite = 110 × 1,5
+    const h = setup(); const t = h.make('zénith'); h.advance(100); h.rnd = () => 0; t.react()
+    expect(t._state().gust.r).toBe(165)
+    f.advance(g.dur / 2)
+    const lit = s._state().P.filter(p => p.glint > 0.3)
+    expect(lit.length).toBeGreaterThan(0)
+    for (const p of lit) expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeLessThan(g.r * 2.2)
+    // loin de la phrase : rien
+    for (const p of s._state().P) if (Math.hypot(p.x - g.x, p.y - g.y) > g.r * 4) expect(p.glint).toBeLessThan(0.01)
+    // l'éclat est bien DESSINÉ : poussières plus fortes près de la phrase
+    const tag = f.tag(s._wrap.children[3])
+    const near = () => {
+      f.ops.length = 0; f.advance(1000 / 60)
+      const ops = f.ops.filter(o => o[0] === tag)
+      let sum = 0
+      ops.forEach((o, i) => { if (o[1] === 'globalAlpha=' && ops[i + 1]?.[1] === 'drawImage') { const [, x, y] = ops[i + 1][2]; if (Math.hypot(x - g.x, y - g.y) < g.r * 1.5) sum += o[2][0] } })
+      return sum
+    }
+    const during = near()
+    // chaque poussière qui brille est dessinée au moins à la force de son éclat
+    const ops = f.ops.filter(o => o[0] === tag)
+    let checked = 0
+    for (const p of s._state().P) {
+      if (p.glint < 0.3) continue
+      const sz = 2 + p.z * 4.5
+      const i = ops.findIndex(o => o[1] === 'drawImage' && Math.abs(o[2][1] - (p.x - sz / 2)) < 1e-9 && Math.abs(o[2][2] - (p.y - sz / 2)) < 1e-9)
+      expect(i).toBeGreaterThan(0)
+      expect(ops[i - 1][2][0]).toBeGreaterThanOrEqual(Math.min(1, p.glint * 0.9 * p.z) - 1e-9)
+      checked++
+    }
+    expect(checked).toBeGreaterThan(0)
+    f.advance(g.dur / 2 + 4000)
+    expect(s._state().P.every(p => p.glint === 0)).toBe(true)
+    expect(during).toBeGreaterThan(near() * 1.5)
   })
   test('sans texte, ou à la fin : rien', () => {
     const f = setup()
@@ -311,17 +403,19 @@ describe('fin et nettoyage', () => {
 })
 
 describe('qualité automatique des poussières', () => {
-  test('images trop lentes : netteté 2 → 1,5 → 1, puis une poussière sur deux', () => {
+  test('images trop lentes : rien pendant 3 s, puis netteté 2 → 1,5 → 1, puis une poussière sur deux', () => {
     const f = setup()
     const s = f.make('zénith')
     const dust = s._wrap.children[3]
-    f.advance(1600, 30) // 33 ms par image
+    f.advance(2900, 30) // 33 ms par image, mais encore dans les 3 premières secondes
+    expect(s._state().box.dpr).toBe(2)
+    f.advance(3000 + 300, 30) // deux mesures lentes d'affilée
     expect(s._state().box.dpr).toBe(1.5)
     expect(dust.width).toBe(Math.round(412 * 1.5))
-    f.advance(1600, 30)
+    f.advance(3000, 30)
     expect(s._state().box.dpr).toBe(1)
     expect(s._state().box.thin).toBe(false)
-    f.advance(1600, 30)
+    f.advance(3000, 30)
     expect(s._state().box.thin).toBe(true)
     expect(s._wrap.dataset.vfxInfo).toContain('poussières allégées')
     // allégé : jamais plus d'une poussière sur deux dessinée
@@ -332,10 +426,33 @@ describe('qualité automatique des poussières', () => {
       expect(f.draws(tag).length).toBeLessThanOrEqual(30)
     }
   })
+  test('une seule mesure lente (chargement, à-coup) : rien ne baisse', () => {
+    const f = setup()
+    const s = f.make('zénith')
+    f.advance(3200, 120)
+    f.advance(1500, 30)   // une fenêtre lente
+    f.advance(1500, 120)  // puis rapide
+    f.advance(1500, 30)   // puis une autre lente, isolée
+    f.advance(1500, 120)
+    expect(s._state().box).toMatchObject({ dpr: 2, thin: false })
+  })
+  test('retour dans l’app : 3 s sans mesure, puis on recommence à compter', () => {
+    const f = setup()
+    const s = f.make('zénith')
+    f.advance(3200, 120)
+    f.advance(1550, 30)   // une mesure lente
+    f.setHidden(true); f.advance(5000); f.setHidden(false)
+    f.advance(2900, 30)   // lent, mais pendant la reprise
+    expect(s._state().box.dpr).toBe(2)
+    f.advance(1600, 30)   // une seule mesure lente après la reprise : pas assez
+    expect(s._state().box.dpr).toBe(2)
+    f.advance(1600, 30)
+    expect(s._state().box.dpr).toBe(1.5)
+  })
   test('téléphone rapide : rien ne baisse', () => {
     const f = setup()
     const s = f.make('zénith')
-    f.advance(5000, 120)
+    f.advance(10000, 120)
     expect(s._state().box).toMatchObject({ dpr: 2, thin: false })
   })
 })
