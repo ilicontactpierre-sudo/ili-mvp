@@ -24,7 +24,7 @@
 // Retouches du 07/12 après l'essai de Pierre sur le Pixel (voir configs.js) : nuage qui
 // baisse toute la lumière (SUN_CLOUD_GLOW), poussières soufflées qui s'allument
 // (SUN_GUST), « Moins d'effets » à 40 % d'intensité (SUN_MOINS.intensity).
-import { EASE, SUN_CLOUD_GLOW, SUN_FADE_IN, SUN_FADE_OUT, SUN_GUST, SUN_LIGHT_DUST, SUN_LIGHT_K, SUN_MOINS, SUN_QUALITY, sunConfig } from './configs'
+import { EASE, SUN_CLOUD_GLOW, SUN_FADE_IN, SUN_FADE_OUT, SUN_GUST, SUN_LIGHT_DUST, SUN_LIGHT_K, SUN_MOINS, SUN_QUALITY, sunConfig, sunGustEnvelope } from './configs'
 import { createLoop } from './loop'
 import { QUALITY_SLOW_MS, QUALITY_WINDOW_MS } from './quality'
 import { canvasPixels, capDpr } from './frame'
@@ -215,7 +215,7 @@ export function createSun({ host, mode, size, isDark, moins, onDone, getSettledR
     if (dark) { x.globalCompositeOperation = 'lighter'; lighterOn = true } else if (lighterOn) { x.globalCompositeOperation = 'source-over'; lighterOn = false }
     const cx = M.x * W + drx, cy = M.y * H + dry
     let gv = null
-    if (gust) { const u = (now - gust.t0) / gust.dur; if (u >= 1) gust = null; else gv = { ...gust, f: Math.sin(Math.PI * u) ** 2 } }
+    if (gust) { const u = (now - gust.t0) / gust.dur; if (u >= 1) gust = null; else gv = { ...gust, f: sunGustEnvelope(u) } }   // part tout de suite (retouche du 07/12)
     const n = lo ? nKeep : N
     for (let i = 0; i < n; i++) {
       const p = P[i]

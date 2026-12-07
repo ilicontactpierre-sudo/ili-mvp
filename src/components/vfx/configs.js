@@ -169,7 +169,14 @@ export const SUN_MOINS = { speed: 0.5, rays: 0.6, part: 0.25, intensity: 0.4 }
 //  - tourbillon : zone 1,5 fois plus large, et les poussières soufflées s'allument un
 //    instant (elles « attrapent la lumière »), puis s'éteignent en ~0,8 s.
 export const SUN_CLOUD_GLOW = 0.73
-export const SUN_GUST = { radius: 1.5, glint: 0.9, fade: 0.8 }
+// Retouche du 07/12 (soir, essai de Pierre : « ça réagit avec ~0,7 s de retard ») : le
+// tourbillon part tout de suite (attack : montée en ~6 % de sa durée, soit ~0,1 s, au lieu
+// d'une cloche dont le maximum arrivait à mi-durée), puis s'éteint doucement.
+export const SUN_GUST = { radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06 }
+// (divisée par sa valeur la plus haute, 0,670 vers 13 % de la durée : même force maximale
+// qu'avant, simplement atteinte tout de suite)
+export const SUN_GUST_PEAK = 0.670345
+export const sunGustEnvelope = (u) => (u <= 0 || u >= 1 ? 0 : (1 - Math.exp(-u / SUN_GUST.attack)) * (1 - u) ** 2 / SUN_GUST_PEAK)
 // Qualité automatique du soleil (07/12 : le Pixel était descendu à « netteté 1 » à
 // cause du chargement de la page) : rien n'est mesuré pendant les 3 premières secondes,
 // ni pendant 3 s après chaque retour dans l'app, et il faut deux mesures lentes

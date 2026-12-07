@@ -6,7 +6,7 @@ import {
   FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
   EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
-  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig, SUN_LIGHT_K, SUN_LIGHT_DUST, SUN_MOINS, SUN_CLOUD_GLOW, SUN_GUST, SUN_QUALITY,
+  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig, SUN_LIGHT_K, SUN_LIGHT_DUST, SUN_MOINS, SUN_CLOUD_GLOW, SUN_GUST, SUN_QUALITY, sunGustEnvelope,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, UW_MOINS, fireConfig, FIRE_MODES, FIRE_PARAMS, FIRE_MOINS, EMBERS_MODES, EMBERS_FADE, embersColors,
 } from './configs'
@@ -122,7 +122,17 @@ describe('soleil (laboratoire, étape 6)', () => {
     expect(SUN_MOINS).toEqual({ speed: 0.5, rays: 0.6, part: 0.25, intensity: 0.4 })
     // retouches après l'essai de Pierre sur le Pixel (07/12)
     expect(SUN_CLOUD_GLOW).toBe(0.73)
-    expect(SUN_GUST).toEqual({ radius: 1.5, glint: 0.9, fade: 0.8 })
+    expect(SUN_GUST).toEqual({ radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06 })
+  })
+  test('tourbillon : part tout de suite (retouche du 07/12, ~0,7 s de retard sur le Pixel), même force maximale', () => {
+    expect(sunGustEnvelope(0)).toBe(0)
+    expect(sunGustEnvelope(1)).toBe(0)
+    let max = 0, at = 0
+    for (let u = 0; u < 1; u += 1e-4) { const v = sunGustEnvelope(u); if (v > max) { max = v; at = u } }
+    expect(max).toBeCloseTo(1, 4)
+    expect(at).toBeLessThan(0.15)                    // maximum vers 13 % de la durée (avant : 50 %)
+    expect(sunGustEnvelope(0.05 / 2.5)).toBeGreaterThan(0.25)   // 50 ms d'un tourbillon de 2,5 s
+    expect(sunGustEnvelope(0.1 / 1.6)).toBeGreaterThan(0.6)     // 100 ms d'un tourbillon de 1,6 s
   })
   test('chaque appel renvoie un objet neuf', () => {
     sunConfig('aube').x = 9

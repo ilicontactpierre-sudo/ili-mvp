@@ -312,7 +312,10 @@ describe('changement de segment', () => {
     // hasard forcé : zone la plus petite = 110 × 1,5
     const h = setup(); const t = h.make('zénith'); h.advance(100); h.rnd = () => 0; t.react()
     expect(t._state().gust.r).toBe(165)
-    f.advance(g.dur / 2)
+    // dès 150 ms, des poussières brillent déjà (avant la retouche : rien avant ~0,5 s)
+    f.advance(150)
+    expect(s._state().P.filter(p => p.glint > 0.3).length).toBeGreaterThan(0)
+    f.advance(g.dur / 2 - 150)
     const lit = s._state().P.filter(p => p.glint > 0.3)
     expect(lit.length).toBeGreaterThan(0)
     for (const p of lit) expect(Math.hypot(p.x - g.x, p.y - g.y)).toBeLessThan(g.r * 2.2)
