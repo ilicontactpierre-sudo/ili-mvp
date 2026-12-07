@@ -347,6 +347,45 @@ describe('changement de segment', () => {
     expect(s._state().P.every(p => p.glint === 0)).toBe(true)
     expect(during).toBeGreaterThan(near() * 1.5)
   })
+  test('tourbillon doux (retouche du 07/12) : les poussières tournoient, elles ne sont pas chassées', () => {
+    const f = setup()
+    const s = f.make('zénith')
+    f.advance(2000)
+    s.react()
+    const g = s._state().gust
+    let vmax = 0
+    for (let k = 0; k < 150; k++) {
+      f.advance(1000 / 60)
+      for (const p of s._state().P) {
+        const ex = p.x - g.x, ey = p.y - g.y, d = Math.hypot(ex, ey)
+        if (d > g.r * 1.5 || d < 1) continue
+        vmax = Math.max(vmax, Math.hypot(p.vx, p.vy))
+      }
+    }
+    expect(vmax).toBeGreaterThan(8)    // ça bouge quand même (dérive normale ≈ 6 px/s)
+    expect(vmax).toBeLessThan(25)      // mais en douceur (labo : 86 px/s)
+  })
+  test('tourbillon doux : rapport « poussée vers l’extérieur / tournoiement » = 0,25, sur les deux axes', () => {
+    const one = (react) => {
+      const f = setup({ seed: 2 })
+      const s = f.make('zénith')
+      f.advance(1000)
+      if (react) s.react()
+      const g = s._state().gust ?? null
+      const [a, b] = s._state().P
+      Object.assign(a, { x: 200 + 50, y: 400, vx: 0, vy: 0 })   // à droite du centre
+      Object.assign(b, { x: 200, y: 400 + 50, vx: 0, vy: 0 })   // en dessous
+      if (g) Object.assign(g, { x: 200, y: 400 })
+      f.advance(200)
+      f.advance(1000 / 60)
+      return { g, a: [a.vx, a.vy], b: [b.vx, b.vy] }
+    }
+    // même départ, avec et sans tourbillon : la différence est due au tourbillon seul
+    const R = one(true), N = one(false)
+    const da = [R.a[0] - N.a[0], R.a[1] - N.a[1]], db = [R.b[0] - N.b[0], R.b[1] - N.b[1]]
+    expect(da[0] / da[1]).toBeCloseTo(0.25 / R.g.sw, 1)
+    expect(db[1] / db[0]).toBeCloseTo(-0.25 / R.g.sw, 1)
+  })
   test('sans texte, ou à la fin : rien', () => {
     const f = setup()
     const s = f.make('aube')

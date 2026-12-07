@@ -172,7 +172,12 @@ export const SUN_CLOUD_GLOW = 0.73
 // Retouche du 07/12 (soir, essai de Pierre : « ça réagit avec ~0,7 s de retard ») : le
 // tourbillon part tout de suite (attack : montée en ~6 % de sa durée, soit ~0,1 s, au lieu
 // d'une cloche dont le maximum arrivait à mi-durée), puis s'éteint doucement.
-export const SUN_GUST = { radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06 }
+// Retouche du 07/12 (soir, 2e essai de Pierre : « trop violent, on dirait qu'on les chasse ;
+// bien plus doux, mais naturel ») : force à 20 % de celle du labo et poussée vers
+// l'extérieur réduite (0,25 au lieu de 0,6) : les poussières tournoient plus qu'elles ne
+// fuient. Mesuré : vitesse au plus fort 20 px/s (labo 86 ; dérive normale ≈ 6), écart
+// maximal dû au tourbillon 80 px (labo > 300).
+export const SUN_GUST = { radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06, force: 0.2, push: 0.25 }
 // (divisée par sa valeur la plus haute, 0,670 vers 13 % de la durée : même force maximale
 // qu'avant, simplement atteinte tout de suite)
 export const SUN_GUST_PEAK = 0.670345

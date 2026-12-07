@@ -221,9 +221,9 @@ export function createSun({ host, mode, size, isDark, moins, onDone, getSettledR
       const p = P[i]
       const ax = sn(t * 0.13 * p.z + p.s, p.s) * 6, ay = sn(t * 0.11 * p.z + p.s * 1.3, p.s + 2) * 5 - 2.2
       if (gv) {
-        const ex = p.x - gv.x, ey = p.y - gv.y, d2 = ex * ex + ey * ey, f = gv.f * gv.a * Math.exp(-d2 / (gv.r * gv.r))
-        p.vx += (ex * 0.6 - ey * gv.sw) / (Math.sqrt(d2) + 1) * f * dt * 60
-        p.vy += (ey * 0.6 + ex * gv.sw) / (Math.sqrt(d2) + 1) * f * dt * 60
+        const ex = p.x - gv.x, ey = p.y - gv.y, d2 = ex * ex + ey * ey, f = gv.f * gv.a * SUN_GUST.force * Math.exp(-d2 / (gv.r * gv.r))
+        p.vx += (ex * SUN_GUST.push - ey * gv.sw) / (Math.sqrt(d2) + 1) * f * dt * 60
+        p.vy += (ey * SUN_GUST.push + ex * gv.sw) / (Math.sqrt(d2) + 1) * f * dt * 60
         p.glint = Math.max(p.glint, gv.f * Math.exp(-d2 / (gv.r * gv.r)))   // la poussière soufflée attrape la lumière
       }
       if (p.glint) { p.glint *= Math.exp(-dt / SUN_GUST.fade); if (p.glint < 0.005) p.glint = 0 }

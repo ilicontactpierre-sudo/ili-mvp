@@ -122,7 +122,7 @@ describe('soleil (laboratoire, étape 6)', () => {
     expect(SUN_MOINS).toEqual({ speed: 0.5, rays: 0.6, part: 0.25, intensity: 0.4 })
     // retouches après l'essai de Pierre sur le Pixel (07/12)
     expect(SUN_CLOUD_GLOW).toBe(0.73)
-    expect(SUN_GUST).toEqual({ radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06 })
+    expect(SUN_GUST).toEqual({ radius: 1.5, glint: 0.9, fade: 0.8, attack: 0.06, force: 0.2, push: 0.25 })
   })
   test('tourbillon : part tout de suite (retouche du 07/12, ~0,7 s de retard sur le Pixel), même force maximale', () => {
     expect(sunGustEnvelope(0)).toBe(0)
