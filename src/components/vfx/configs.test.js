@@ -6,7 +6,7 @@ import {
   FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
   SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT,
   EASE, UW_EASE_IN, fogConfig, fogColor, fogOpacity, FOG_LIGHT_RGB, FOG_LIGHT_THICKNESS, fogFallbackConfig, fogFallbackRgb, FOG_PARAMS, FOG_GRID,
-  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig,
+  FOG_JACOBI, FOG_JACOBI_MOINS, FOG_MOINS, rainConfig, snowConfig, sunConfig, SUN_LIGHT_K, SUN_MOINS,
   RAIN_LAYERS, SNOW_LAYERS, rainRgb, snowRgb, MOINS_PART,
   underwaterConfig, UW_MOINS, fireConfig, FIRE_MODES, FIRE_PARAMS, FIRE_MOINS, EMBERS_MODES, EMBERS_FADE, embersColors,
 } from './configs'
@@ -15,7 +15,7 @@ describe('durées et courbes des fondus', () => {
   test('valeurs d’origine', () => {
     expect([FADE_IN, FADE_OUT, FIRE_FADE_IN, FIRE_FADE_OUT, RAIN_FADE_IN, RAIN_FADE_OUT,
       SNOW_FADE_IN, SNOW_FADE_OUT, UW_FADE_IN, UW_FADE_OUT, SUN_FADE_IN, SUN_FADE_OUT])
-      .toEqual([6000, 7000, 3000, 4000, 1200, 4000, 7000, 9000, 4000, 5000, 14000, 10000])
+      .toEqual([6000, 7000, 3000, 4000, 1200, 4000, 7000, 9000, 4000, 5000, 5000, 6000]) // soleil : labo (étape 6)
     expect(EMBERS_FADE).toBe(3000) // feu (étape 5, labo) : les braises s'éteignent en 3 s
     expect(EASE).toBe('cubic-bezier(0.37, 0, 0.63, 1)')
     expect(UW_EASE_IN).toBe('cubic-bezier(0.25, 0, 0.35, 1)')
@@ -102,16 +102,26 @@ describe('neige (laboratoire, étape 2)', () => {
   })
 })
 
-describe('soleil', () => {
-  test('modes', () => {
-    expect(sunConfig('aube')).toEqual({ xCenter: 0.14, yBase: 0.72, arcH: 0.12, cycleDur: 160000, diskRGB: [255, 175, 80], coronaRGB: [255, 140, 40], diskAlpha: 0.95, diskRadius: 32 })
-    expect(sunConfig('zénith')).toEqual({ xCenter: 0.50, yBase: 0.18, arcH: 0.10, cycleDur: 200000, diskRGB: [255, 248, 200], coronaRGB: [255, 230, 140], diskAlpha: 0.98, diskRadius: 28 })
-    expect(sunConfig('crépuscule')).toEqual({ xCenter: 0.86, yBase: 0.68, arcH: 0.10, cycleDur: 160000, diskRGB: [255, 110, 50], coronaRGB: [255, 80, 20], diskAlpha: 0.95, diskRadius: 36 })
-    expect(sunConfig(null)).toEqual({ xCenter: 0.50, yBase: 0.30, arcH: 0.15, cycleDur: 180000, diskRGB: [255, 220, 120], coronaRGB: [255, 200, 80], diskAlpha: 0.95, diskRadius: 30 })
+describe('soleil (laboratoire, étape 6)', () => {
+  test('modes du labo, sombre et clair', () => {
+    expect(sunConfig('aube', true)).toEqual({ x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3, core: '255,214,160', hal: '255,150,70', sky: '255,120,70', mode: 'aube' })
+    expect(sunConfig('aube', false)).toEqual({ x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3, core: '255,190,120', hal: '255,170,90', sky: '250,170,120', mode: 'aube' })
+    expect(sunConfig('zénith', true)).toEqual({ x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2, core: '255,250,228', hal: '255,226,150', sky: '255,232,180', mode: 'zénith' })
+    expect(sunConfig('zénith', false)).toEqual({ x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2, core: '255,226,160', hal: '255,214,130', sky: '255,226,160', mode: 'zénith' })
+    expect(sunConfig('crépuscule', true)).toEqual({ x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34, core: '255,170,110', hal: '255,112,60', sky: '170,70,100', mode: 'crépuscule' })
+    expect(sunConfig('crépuscule', false)).toEqual({ x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34, core: '255,150,90', hal: '245,130,70', sky: '235,140,130', mode: 'crépuscule' })
   })
-  test('les couleurs sont des copies', () => {
-    sunConfig('aube').diskRGB[0] = 0
-    expect(sunConfig('aube').diskRGB[0]).toBe(255)
+  test('mode inconnu : zénith ; sombre par défaut', () => {
+    expect(sunConfig(null)).toEqual(sunConfig('zénith', true))
+    expect(sunConfig('inconnu', false)).toEqual(sunConfig('zénith', false))
+  })
+  test('thème clair plus discret ; « Moins d’effets » = règle du labo', () => {
+    expect(SUN_LIGHT_K).toBe(0.62)
+    expect(SUN_MOINS).toEqual({ speed: 0.5, rays: 0.6, part: 0.25 })
+  })
+  test('chaque appel renvoie un objet neuf', () => {
+    sunConfig('aube').x = 9
+    expect(sunConfig('aube').x).toBe(0.1)
   })
 })
 

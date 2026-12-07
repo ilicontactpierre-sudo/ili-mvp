@@ -33,7 +33,8 @@ const LAYERS = ['brouillard', 'feu', 'machine', 'pluie', 'neige', 'sous l’eau'
 // sont inchangées). Étape 4 : sous-marin du labo, nouvelle empreinte (les 5 autres
 // sont inchangées). Étape 5 : feu fluide du labo, nouvelle empreinte (les 5 autres sont
 // inchangées). Étape 5 bis : calque de la machine ajouté (nouvelle empreinte), les 6
-// autres sont inchangées.
+// autres sont inchangées. Étape 6 : soleil du labo, nouvelle empreinte (les 6 autres
+// sont inchangées).
 const EXPECTED = {
   brouillard:   'dc16c951bf58d8cd',
   feu:          '14ee9f7d4123b882',
@@ -41,7 +42,7 @@ const EXPECTED = {
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
   'sous l’eau': '4c82eb51b7b2f8ab',
-  soleil:       '87b177ee548d4000',
+  soleil:       '0f2ca3270b9be85d',   // étape 6 : soleil du labo
 }
 
 const render = (type, mode) =>
@@ -79,7 +80,6 @@ describe('structure', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
     expect(z).toEqual([9500, 9400, 9500, 9300, 9200, 9100, 9000])
-    expect(layers[6]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
     // Feu (étape 5) : calque vide, suivi du calque du feu (même hauteur), mélangé à la page.
     expect(layers[1]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden"></div><div class="vfx-fire-host" aria-hidden="true" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
@@ -94,7 +94,8 @@ describe('structure', () => {
     expect(layers[2]).toBe(layers[0])
     // Sous-marin (étape 4 bis) : calque vide, suivi du calque de l'eau (fixe, sans z-index).
     expect(layers[5]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
-    expect(layers[6]).toContain('id="sun-disk"')
+    // Soleil (étape 6) : calque vide, suivi du calque du soleil (même hauteur), mélangé à la page.
+    expect(layers[6]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden"></div><div class="vfx-sun-host" aria-hidden="true" style="position:fixed;inset:0;z-index:7900;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
   })
   test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
     for (const theme of THEMES) {
@@ -106,6 +107,16 @@ describe('structure', () => {
     for (const theme of THEMES) {
       vi.stubGlobal('localStorage', { getItem: () => theme })
       for (const m of ['léger', 'dense', 'épais', null]) expect(splitLayers(render('machine', m)).layers[2]).toBe(splitLayers(render(null, null)).layers[2])
+    }
+  })
+  test('soleil (étape 6) : rien n’est dessiné côté serveur ; mélange « écran » en sombre, « produit » en clair', () => {
+    for (const theme of THEMES) {
+      vi.stubGlobal('localStorage', { getItem: () => theme })
+      for (const m of ['aube', 'zénith', 'crépuscule', null]) {
+        const l = splitLayers(render('sun', m)).layers[6]
+        expect(l).toBe(splitLayers(render(null, null)).layers[6])
+        expect(l).toContain(`mix-blend-mode:${theme === '{"isDark":false}' ? 'multiply' : 'screen'}`)
+      }
     }
   })
   test('feu (étape 5) : rien n’est dessiné côté serveur ; mélange « écran » en sombre, « produit » en clair', () => {
@@ -128,12 +139,24 @@ describe('gardes (lecture du code)', () => {
     expect(src).toMatch(/<FogLayer[^>]*\/>\s*<FireLayer[^>]*\/>\s*<MachineLayer[^>]*\/>\s*<RainLayer[^>]*\/>\s*<SnowLayer[^>]*\/>\s*<UnderwaterLayer[^>]*\/>\s*<SunLayer[^>]*\/>/)
     expect(src).toContain('<RainLayer {...props} />')
     expect(src).toContain('<SnowLayer {...props} />')
-    expect(src).toContain('<SunLayer {...props} getSize={getSize} />')
+    expect(src).toContain('<SunLayer {...props} />')
+    expect(src).not.toContain('getSize')   // étape 6 : plus aucune ambiance ne lit la fenêtre
   })
-  test('les effets se relancent sur les mêmes changements qu’avant', () => {
-    const deps = (f) => [...lire(`./vfx/${f}`).matchAll(/\n {2}\}, \[([^\]]*)\]\)/g)].map((m) => m[1])
-    // getSize ne change pas (sauf entrée / sortie du panneau de l'admin) : il ne relance rien.
-    expect(deps('SunLayer.jsx')).toEqual(['activeType, activeMode, isDark, getSize'])
+  test('soleil (étape 6) : moteur du labo branché par useParticleEffect, dans son propre calque mélangé', () => {
+    const sun = lire('./vfx/SunLayer.jsx')
+    expect(sun).toContain("useParticleEffect({ type: 'sun', create: createSun, activeType, activeMode, hostRef, textBand: false })")
+    expect(sun).toContain('const hostRef = useMemo(() => ({ get current() { return lightRef.current } }), [])')
+    expect(sun).toContain('mixBlendMode: vfx?.blend ?? \'screen\',')
+    expect(sun).not.toContain('vfx-text-band')
+    expect(sun).not.toMatch(/innerWidth|innerHeight/)
+    expect(lire('./vfx/sun.js')).not.toMatch(/innerWidth|innerHeight/)   // le cadre, jamais la fenêtre
+    // sous le menu des réglages (décision de Pierre, 07/12/2026)
+    const rs = lire('./ReaderSettings.jsx'), menu = rs.slice(rs.indexOf('.rs-menu {'))
+    const menuZ = Number(/z-index: (\d+);/.exec(menu.slice(0, menu.indexOf('\n        }')))[1])
+    expect(menuZ).toBe(7999)
+    expect(sun).toContain('export const SUN_HOST_Z = 7900')
+    expect(sun).toContain('zIndex: SUN_HOST_Z,')
+    expect(7900).toBeLessThan(menuZ)
   })
   test('pluie et neige (étape 2) : moteurs du labo branchés par useParticleEffect', () => {
     for (const [f, type, create] of [['RainLayer.jsx', 'rain', 'createRain'], ['SnowLayer.jsx', 'snow', 'createSnow']]) {
@@ -216,22 +239,6 @@ describe('branchements de l’étape 3 : position actuelle du texte (brouillard)
 
 describe('branchements de l’étape 1 (lecture du code)', () => {
   const lire = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-
-  test('hors panneau de l’admin, les ambiances d’origine gardent la taille de la fenêtre', () => {
-    const src = lire('./VfxOverlay.jsx')
-    expect(src).toContain('framed && probeRef.current')
-    expect(src).toContain(': { w: window.innerWidth, h: window.innerHeight }')
-    expect(src).toContain("framed = false }) {")
-  })
-
-  test('soleil : taille du cadre par getSize, plus jamais la fenêtre en direct', () => {
-    for (const f of ['SunLayer.jsx']) {
-      const src = lire(`./vfx/${f}`)
-      expect(src).toContain('const { w: W, h: H } = getSize()')
-      expect(src).not.toContain('window.innerWidth')
-      expect(src).not.toContain('window.innerHeight')
-    }
-  })
 
   test('cadre de contrôle : seulement avec ?vfx-debug', () => {
     const src = lire('./VfxOverlay.jsx')

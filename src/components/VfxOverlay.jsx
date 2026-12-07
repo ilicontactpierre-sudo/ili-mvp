@@ -32,6 +32,8 @@
 // même simulation que le brouillard, avec version de secours (lueur et braises).
 // Étape 5 bis (07/12/2026) : machine à fumée du laboratoire (vfx/machine.js, type
 // `machine`), même simulation, secours = brouillard de secours léger.
+// Étape 6 (07/12/2026) : soleil du laboratoire (vfx/sun.js), à la taille du cadre ; plus
+// aucune ambiance ne lit plus la taille de la fenêtre.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
@@ -54,14 +56,6 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
   const frame = useFrameSize(probeRef)
   const moinsEffets = useMoinsEffetsLive()
   const [debug] = useState(() => typeof window !== 'undefined' && isVfxDebug(window.location?.search))
-
-  // Taille utilisée par les ambiances d'origine : la fenêtre (comme avant), ou le
-  // panneau de l'admin quand `framed`.
-  const getSize = useCallback(() => (
-    framed && probeRef.current
-      ? { w: probeRef.current.offsetWidth, h: probeRef.current.offsetHeight }
-      : { w: window.innerWidth, h: window.innerHeight }
-  ), [framed])
 
   // Taille du cadre lue à l'instant (au démarrage d'un effet, avant toute mesure).
   const getFrameSize = useCallback(() => {
@@ -96,7 +90,7 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
       <RainLayer {...props} />
       <SnowLayer {...props} />
       <UnderwaterLayer {...props} />
-      <SunLayer {...props} getSize={getSize} />
+      <SunLayer {...props} />
       {debug && <VfxDebug />}
     </VfxContext.Provider>
   )

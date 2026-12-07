@@ -20,8 +20,8 @@ export const SNOW_FADE_IN  = 7000   // étape 2 (labo)
 export const SNOW_FADE_OUT = 9000   // étape 2 (labo) : vrai fondu de sortie
 export const UW_FADE_IN    = 4000   // étape 4 (labo)
 export const UW_FADE_OUT   = 5000   // étape 4 (labo) : l'ondulation retombe pendant le fondu
-export const SUN_FADE_IN   = 14000
-export const SUN_FADE_OUT  = 10000
+export const SUN_FADE_IN   = 5000    // étape 6 (labo)
+export const SUN_FADE_OUT  = 6000    // étape 6 (labo)
 
 // ── Courbes des fondus ──
 export const EASE       = 'cubic-bezier(0.37, 0, 0.63, 1)'
@@ -122,49 +122,41 @@ export function snowRgb(isDark) {
 // aucun geste au changement de segment, aucun éclair.
 export const MOINS_PART = 0.4
 
-// ── Soleil ──
-// xCenter : position horizontale dominante [0..1]
-// yBase   : hauteur de base (0=haut, 1=bas)
-// arcH    : amplitude verticale de l'arc
-// cycleDur: durée d'un aller-retour complet (ms)
-// palette : [diskRGB, coronaRGB] selon température
+// ── Soleil (étape 6, 07/12/2026 : réglages du laboratoire, `sunB`, version
+// 1795623183-ae00, validé par Pierre le 07/12) ──
+// x, y : position du soleil dans le cadre (0 à 1 ; y > 1 ou < 0 : hors champ) ;
+// r : rayon du disque (px) ; core / hal / sky : couleurs du disque, du halo et du voile
+// du ciel ; ray : force des rayons ; nRay : rayons fins (les larges en ont 60 %) ;
+// dust : poussières dans la lumière ; wash : force du voile du ciel.
 const SUN = {
   aube: {
-    xCenter: 0.14, yBase: 0.72, arcH: 0.12,
-    cycleDur: 160000,
-    diskRGB:   [255, 175, 80],   // orangé chaud
-    coronaRGB: [255, 140, 40],
-    diskAlpha: 0.95,
-    diskRadius: 32,
+    dark:  { core: '255,214,160', hal: '255,150,70',  sky: '255,120,70' },
+    light: { core: '255,190,120', hal: '255,170,90',  sky: '250,170,120' },
+    x: 0.1, y: 0.84, r: 34, ray: 0.55, nRay: 8, dust: 46, wash: 0.3,
   },
   zénith: {
-    xCenter: 0.50, yBase: 0.18, arcH: 0.10,
-    cycleDur: 200000,
-    diskRGB:   [255, 248, 200],  // blanc-jaune
-    coronaRGB: [255, 230, 140],
-    diskAlpha: 0.98,
-    diskRadius: 28,
+    dark:  { core: '255,250,228', hal: '255,226,150', sky: '255,232,180' },
+    light: { core: '255,226,160', hal: '255,214,130', sky: '255,226,160' },
+    x: 0.6, y: -0.05, r: 30, ray: 0.42, nRay: 9, dust: 60, wash: 0.2,
   },
   crépuscule: {
-    xCenter: 0.86, yBase: 0.68, arcH: 0.10,
-    cycleDur: 160000,
-    diskRGB:   [255, 110, 50],   // rouge-orangé
-    coronaRGB: [255, 80, 20],
-    diskAlpha: 0.95,
-    diskRadius: 36,
+    dark:  { core: '255,170,110', hal: '255,112,60',  sky: '170,70,100' },
+    light: { core: '255,150,90',  hal: '245,130,70',  sky: '235,140,130' },
+    x: 0.9, y: 0.8, r: 40, ray: 0.6, nRay: 7, dust: 40, wash: 0.34,
   },
 }
-const SUN_DEFAULT = {
-  xCenter: 0.50, yBase: 0.30, arcH: 0.15,
-  cycleDur: 180000,
-  diskRGB: [255, 220, 120], coronaRGB: [255, 200, 80],
-  diskAlpha: 0.95, diskRadius: 30,
+// Mode inconnu : zénith.
+export function sunConfig(mode, isDark = true) {
+  const m = SUN[mode] ? mode : 'zénith'
+  const { dark, light, ...rest } = SUN[m]
+  return { ...rest, ...(isDark ? dark : light), mode: m }
 }
-
-export function sunConfig(mode) {
-  const c = SUN[mode] ?? SUN_DEFAULT
-  return { ...c, diskRGB: [...c.diskRGB], coronaRGB: [...c.coronaRGB] }
-}
+// En thème clair, la lumière teinte le papier : plus discrète (labo : k = 0,62).
+export const SUN_LIGHT_K = 0.62
+// « Moins d'effets » (règle du labo seule, sans atténuation CSS : décision du 07/12) :
+// mouvements à moitié, rayons immobiles et à 60 %, 1/4 des poussières (toujours les
+// mêmes), ni nuage ni tourbillon au changement de segment.
+export const SUN_MOINS = { speed: 0.5, rays: 0.6, part: 0.25 }
 
 // ── Sous l'eau (étape 4, 01/12/2026 : réglages du laboratoire, `underwaterB`, version
 // 1795623183-ae00, validée par Pierre le 26/11) ──
