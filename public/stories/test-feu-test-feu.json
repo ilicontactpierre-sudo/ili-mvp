@@ -289,6 +289,36 @@
    "column": 0,
    "startSegmentId": "seg_test_13",
    "endSegmentId": "seg_test_19"
+  },
+  {
+   "id": "vfx_test_4",
+   "type": "machine",
+   "mode": "léger",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_21",
+   "endSegmentId": "seg_test_22"
+  },
+  {
+   "id": "vfx_test_5",
+   "type": "machine",
+   "mode": "dense",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_23",
+   "endSegmentId": "seg_test_24"
+  },
+  {
+   "id": "vfx_test_6",
+   "type": "machine",
+   "mode": "épais",
+   "loop": false,
+   "color": "rgba(200, 0, 0, 0.12)",
+   "column": 0,
+   "startSegmentId": "seg_test_25",
+   "endSegmentId": "seg_test_27"
   }
  ]
 }

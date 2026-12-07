@@ -234,3 +234,37 @@ export function embersColors(isDark) {
     ? { lines: ['255,206,130', '255,140,60', '220,80,30'], maxA: 0.9, bok: '255,170,90', dustA: '255,190,110', dustB: '255,150,80', bokA: 0.16, dustK: 0.75 }
     : { lines: ['190,70,15', '190,70,15', '170,60,15'], maxA: 0.6, bok: '220,110,40', dustA: '190,80,20', dustB: '170,60,15', bokA: 0.1, dustK: 0.5 }
 }
+
+// ── Machine à fumée (étape 5 bis, 07/12/2026) : réglages du laboratoire (`fogC` sorte 3,
+// version 1795623183-ae00). Mode inconnu ou vide : léger.
+// dens : quantité de fumée par jet ; op : opacité ; every : écart entre deux salves de
+// jets (ms, tiré au hasard) ; n : jets au plus par salve.
+export const MACHINE_MODES = {
+  léger: { dens: 0.9, op: 0.62, every: [6000, 11000], n: 1 },
+  dense: { dens: 1,   op: 0.72, every: [3500, 7000],  n: 2 },
+  épais: { dens: 1.1, op: 0.82, every: [1800, 4000],  n: 3 },
+}
+export function machineConfig(mode) {
+  const m = MACHINE_MODES[mode] ? mode : 'léger'
+  return { mode: m, ...MACHINE_MODES[m] }
+}
+// Simulation (labo) : tourbillons 18 × 1,4, fumée plus fine (240 de large), elle
+// s'efface lentement (retour au calme 0,05) ; le reste comme le brouillard.
+export const MACHINE_PARAMS = { curl: 18 * 1.4, amb: 1, relax: 0.05, mist: 240 }
+// Qualité automatique : pression 18 → 12 → 8, puis fumée 240 → 168.
+export const MACHINE_QUALITY = [
+  { jacobi: 18, mist: 240 },
+  { jacobi: 12, mist: 240 },
+  { jacobi: 8, mist: 240 },
+  { jacobi: 8, mist: 168 },
+]
+// « Moins d'effets » (labo + atténuation CSS 0,35 des ambiances, décision du 03/12) :
+// remous et tourbillons à 40 %, la phrase ne pousse plus l'air ni ne creuse la fumée,
+// geste à 30 %, jets à moitié de puissance et deux fois plus rares.
+export const MACHINE_MOINS = { amb: 0.4, curl: 0.4, gesture: 0.3, jet: 0.5, every: 2 }
+export const MACHINE_FADE_IN = 6000    // labo
+export const MACHINE_FADE_OUT = 7000   // labo
+// Couleur (0 à 1) : la fumée du labo. Thème clair : à juger sur le Pixel (voir 3 bis).
+export function machineColor(isDark) {
+  return isDark ? [0.84, 0.86, 0.885] : [0.6, 0.63, 0.66]
+}

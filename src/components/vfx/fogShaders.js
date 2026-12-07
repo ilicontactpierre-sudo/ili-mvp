@@ -169,3 +169,61 @@ export const FIRE_PROGRAMS = {
     else { vec3 lf = mix(vec3(1., .72, .48), vec3(.98, .38, .08), smoothstep(.15, .9, T));
       vec3 c = mix(vec3(1.), lf, e * .9) * (1. - vec3(.05, .3, .6) * min(1., pool * uFGlow * uFFlick * .9)) * (1. - .3 * sa * (1. - smoothstep(.45, .74, y))); o = vec4(c + dith, 1.); } }`,
 }
+
+// ───────── Machine à fumée (étape 5 bis, 07/12/2026) ─────────
+// Reprise du laboratoire (`fogC`, sorte 3 = machine, version 1795623183-ae00) : même
+// simulation que le brouillard, avec les branches « machine » des programmes du labo
+// (`uKind` = 3) et rien d'autre :
+//  - force : la phrase qui défile pousse l'air (comme le brouillard, sans la chasse), le
+//    geste du changement de segment, et jusqu'à 3 jets (attaque sèche « pschhh ») ;
+//  - dye : la fumée garde ses volutes, s'efface lentement (pas de brume de fond), les
+//    jets en injectent, la ligne lue y creuse un sillage irrégulier ;
+//  - init : rien au départ ;
+//  - show : fumée translucide, éclairée par-dessus, un peu plus claire autour du texte.
+// Le hasard est celui de FOG_HEAD (règle du 03/12).
+const MACHINE_J = `uniform vec4 uJ0, uJ1, uJ2; uniform vec3 uJw;
+`
+export const MACHINE_PROGRAMS = {
+  ...FOG_PROGRAMS,
+  force: MACHINE_J + `uniform sampler2D uVel; uniform vec2 uLineVel; uniform float uForce, uAmb;
+  void main(){ vec2 v = texture(uVel, vUv).xy; float w = lineW(vUv);
+    v += (uLineVel - v) * clamp(w * uForce, 0., 1.) * .45;
+    vec2 pp = vec2(vUv.x * uAspect, vUv.y);
+    for (int i = 0; i < 3; i++) {
+      vec4 P = i == 0 ? uP0 : i == 1 ? uP1 : uP2; float pw = i == 0 ? uPw.x : i == 1 ? uPw.y : uPw.z;
+      if (pw <= 0.) continue;
+      vec2 rel = pp - vec2(P.x * uAspect, uLine.y + P.y); float d2 = dot(rel, rel), r2 = P.z * P.z;
+      float w = exp(-d2 / r2); vec2 n = rel / (sqrt(d2) + 1e-3);
+      v += (n * (1. - abs(P.w)) + vec2(-n.y, n.x) * P.w) * w * pw * uDt * 60. * .9;
+    }
+    for (int i = 0; i < 3; i++) {
+      vec4 J = i == 0 ? uJ0 : i == 1 ? uJ1 : uJ2; float jw = i == 0 ? uJw.x : i == 1 ? uJw.y : uJw.z;
+      if (jw <= 0.) continue;
+      vec2 rel = pp - vec2(J.x * uAspect, J.y), dir = vec2(cos(J.z), sin(J.z)); float al = dot(rel, dir), ac = dot(rel, vec2(-dir.y, dir.x));
+      float wj = exp(-ac * ac / (J.w * J.w) - al * al / (J.w * J.w * 10.));
+      v += (dir * 42. * jw - v) * clamp(wj * .6, 0., 1.);
+    }
+    vec2 p = vUv * vec2(uAspect, 1.) * 6.2832; float t = uTime;
+    vec2 a = vec2(.6 * 1.9 * sin(1.3 * p.x + .21 * t) * cos(1.9 * p.y - .17 * t) + .4 * 1.1 * sin(2.7 * p.x - .23 * t + 1.) * cos(1.1 * p.y + .29 * t),
+                -(.6 * 1.3 * cos(1.3 * p.x + .21 * t) * sin(1.9 * p.y - .17 * t) + .4 * 2.7 * cos(2.7 * p.x - .23 * t + 1.) * sin(1.1 * p.y + .29 * t)));
+    v += a * uAmb * uDt * 2.2; o = vec4(v, 0, 1); }`,
+  dye: MACHINE_J + `uniform sampler2D uVel, uSrc; uniform vec2 uSimT; uniform float uRelax, uDens, uCut, uSlow;
+  void main(){ vec2 c = vUv - uDt * texture(uVel, vUv).xy * uSimT;
+    float nb = (texture(uSrc, c + vec2(uT.x, 0)).x + texture(uSrc, c - vec2(uT.x, 0)).x + texture(uSrc, c + vec2(0, uT.y)).x + texture(uSrc, c - vec2(0, uT.y)).x);
+    float d = texture(uSrc, c).x * .82 + nb * .045;
+    float z = zoneW(vUv);
+    d += (0. - d) * min(1., uRelax * mix(1., uSlow, z) * uDt);   // pas de brume de fond : la fumée s'efface lentement
+    vec2 pp = vec2(vUv.x * uAspect, vUv.y);
+    for (int i = 0; i < 3; i++) { vec4 J = i == 0 ? uJ0 : i == 1 ? uJ1 : uJ2; float jw = i == 0 ? uJw.x : i == 1 ? uJw.y : uJw.z; if (jw <= 0.) continue;
+      vec2 rel = pp - vec2(J.x * uAspect, J.y); d += exp(-dot(rel, rel) / (J.w * J.w * 2.)) * jw * uDt * 1.8 * uDens; }
+    d -= uCut * lineW(vUv) * (.3 + 1.1 * noise(vUv * vec2(7., 24.) + uTime * .8 + uSeed)) * d * uDt * 2.5;
+    o = vec4(max(d, 0.), 0, 0, 1); }`,
+  init: `void main(){ o = vec4(0, 0, 0, 1); }`,
+  show: `uniform sampler2D uSrc; uniform vec3 uCol; uniform float uOp;
+  void main(){ vec2 e = uT * 1.5;
+    float l = texture(uSrc, vUv - vec2(e.x, 0)).x, r = texture(uSrc, vUv + vec2(e.x, 0)).x, b = texture(uSrc, vUv - vec2(0, e.y)).x, t = texture(uSrc, vUv + vec2(0, e.y)).x;
+    float dd = texture(uSrc, vUv).x; float sl = clamp(((t - b) * 2.4 - (r - l) * .8) * .9, -1., 1.);
+    float a = (1. - exp(-dd * 1.5)) * uOp * (1. - .45 * zoneW(vUv));
+    vec3 col = uCol * mix(vec3(.86, .89, .95), vec3(1.05, 1.04, 1.02), .5 + .5 * sl);
+    o = vec4(col * a, a); }`,
+}

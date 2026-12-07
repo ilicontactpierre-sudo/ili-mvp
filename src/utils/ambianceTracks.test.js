@@ -29,7 +29,15 @@ const parties = readdirSync(dossier)
 
 describe('getActiveAmbiances', () => {
   test('types d’ambiance', () => {
-    expect(AMBIANCE_TYPES).toEqual(['fog', 'fire', 'rain', 'snow', 'underwater', 'sun'])
+    // machine : étape 5 bis (07/12/2026), le seul type ajouté
+    expect(AMBIANCE_TYPES).toEqual(['fog', 'fire', 'rain', 'snow', 'underwater', 'sun', 'machine'])
+  })
+
+  test('machine (étape 5 bis) : un bloc machine est une ambiance comme les autres', () => {
+    const story = { segments: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], vfxTracks: [{ id: 'm', type: 'machine', mode: 'dense', startSegmentId: 'b', endSegmentId: 'c' }] }
+    expect(getActiveAmbiances(story, 0)).toEqual([])
+    expect(getActiveAmbiances(story, 1).map(t => t.id)).toEqual(['m'])
+    expect(getActiveAmbiances(story, 2).map(t => t.id)).toEqual(['m'])
   })
 
   test('la 1re ambiance = l’ancien choix, pour chaque segment de chaque histoire', () => {
@@ -38,7 +46,8 @@ describe('getActiveAmbiances', () => {
       const n = (story.segments || []).length
       for (let i = -1; i <= n; i++) {
         const avant = ancienneAmbiance(story, i)
-        expect(getActiveAmbiances(story, i)[0] ?? null).toBe(avant)
+        // Hors machine (type nouveau, inconnu de l'ancien code) : exactement l'ancien choix.
+        expect(getActiveAmbiances(story, i).filter(t => t.type !== 'machine')[0] ?? null).toBe(avant)
         segments++
         if (avant) avecAmbiance++
       }

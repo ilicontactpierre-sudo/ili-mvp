@@ -30,12 +30,15 @@
 // version de secours (vfx/fogFallback.js).
 // Étape 5 (03/12/2026) : feu fluide du laboratoire (vfx/fire.js, braises vfx/embers.js),
 // même simulation que le brouillard, avec version de secours (lueur et braises).
+// Étape 5 bis (07/12/2026) : machine à fumée du laboratoire (vfx/machine.js, type
+// `machine`), même simulation, secours = brouillard de secours léger.
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
 import { blendModeFor, capDpr, isVfxDebug, rectIn } from './vfx/frame'
 import FogLayer from './vfx/FogLayer'
 import FireLayer from './vfx/FireLayer'
+import MachineLayer from './vfx/MachineLayer'
 import RainLayer from './vfx/RainLayer'
 import SnowLayer from './vfx/SnowLayer'
 import UnderwaterLayer from './vfx/UnderwaterLayer'
@@ -89,6 +92,7 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
       <div ref={probeRef} aria-hidden="true" data-vfx-probe="" style={PROBE_STYLE} />
       <FogLayer {...props} />
       <FireLayer {...props} />
+      <MachineLayer {...props} />
       <RainLayer {...props} />
       <SnowLayer {...props} />
       <UnderwaterLayer {...props} />

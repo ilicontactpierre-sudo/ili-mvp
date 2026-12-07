@@ -25,17 +25,19 @@ const CASES = [
   ['rain', 'tempête'], ['snow', 'blizzard'], ['sun', 'aube'],
 ]
 const THEMES = [null, '{"isDark":true}', '{"isDark":false}']
-const LAYERS = ['brouillard', 'feu', 'pluie', 'neige', 'sous l’eau', 'soleil']
+const LAYERS = ['brouillard', 'feu', 'machine', 'pluie', 'neige', 'sous l’eau', 'soleil']
 
 // Empreintes de l'ancien VfxOverlay.jsx (commit 689f019), calque par calque.
 // Étape 2 (30/11/2026) : pluie et neige du labo, nouvelles empreintes (les 4 autres
 // sont inchangées). Étape 3 : brouillard du labo, nouvelle empreinte (les 5 autres
 // sont inchangées). Étape 4 : sous-marin du labo, nouvelle empreinte (les 5 autres
 // sont inchangées). Étape 5 : feu fluide du labo, nouvelle empreinte (les 5 autres sont
-// inchangées).
+// inchangées). Étape 5 bis : calque de la machine ajouté (nouvelle empreinte), les 6
+// autres sont inchangées.
 const EXPECTED = {
   brouillard:   'dc16c951bf58d8cd',
   feu:          '14ee9f7d4123b882',
+  machine:      'dc16c951bf58d8cd',   // même calque vide que le brouillard
   pluie:        'f1153ad25720c6ea',
   neige:        '5664b12bd40d63c6',
   'sous l’eau': '4c82eb51b7b2f8ab',
@@ -63,7 +65,7 @@ describe('rendu identique à l’ancien VfxOverlay', () => {
       for (const [t, m] of CASES) {
         const { before, layers } = splitLayers(render(t, m))
         expect(before).toBe(PROBE)
-        expect(layers).toHaveLength(6)
+        expect(layers).toHaveLength(7)
         layers.forEach((l, i) => acc[i].update(l + '\n'))
       }
     }
@@ -73,29 +75,37 @@ describe('rendu identique à l’ancien VfxOverlay', () => {
 })
 
 describe('structure', () => {
-  test('six calques dans l’ordre, plein écran, sans capter les touchers, cachés au départ', () => {
+  test('sept calques dans l’ordre, plein écran, sans capter les touchers, cachés au départ', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
-    expect(z).toEqual([9500, 9400, 9300, 9200, 9100, 9000])
-    expect(layers[5]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
+    expect(z).toEqual([9500, 9400, 9500, 9300, 9200, 9100, 9000])
+    expect(layers[6]).toMatch(/^<div class="vfx-ambiance" style="display:none;position:fixed;inset:0;z-index:\d+;pointer-events:none;opacity:0/)
     // Feu (étape 5) : calque vide, suivi du calque du feu (même hauteur), mélangé à la page.
     expect(layers[1]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden"></div><div class="vfx-fire-host" aria-hidden="true" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
     // la zone intérieure porte la bande « texte protégé ».
-    for (const i of [2, 3]) {
+    for (const i of [3, 4]) {
       expect(layers[i]).toBe(`<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:${z[i]};pointer-events:none;overflow:hidden"><div class="vfx-text-band" style="position:absolute;inset:0"></div></div>`)
     }
     // Brouillard (étape 3) : calque toujours là, vide tant qu'aucun effet ne tourne ; pas
     // de bande CSS (la simulation protège le texte elle-même).
     expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
+    // Machine (étape 5 bis) : comme le brouillard, au-dessus du feu.
+    expect(layers[2]).toBe(layers[0])
     // Sous-marin (étape 4 bis) : calque vide, suivi du calque de l'eau (fixe, sans z-index).
-    expect(layers[4]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
-    expect(layers[5]).toContain('id="sun-disk"')
+    expect(layers[5]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
+    expect(layers[6]).toContain('id="sun-disk"')
   })
   test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
     for (const theme of THEMES) {
       vi.stubGlobal('localStorage', { getItem: () => theme })
       expect(splitLayers(render('fog', 'léger')).layers[0]).toBe(splitLayers(render(null, null)).layers[0])
+    }
+  })
+  test('machine (étape 5 bis) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
+    for (const theme of THEMES) {
+      vi.stubGlobal('localStorage', { getItem: () => theme })
+      for (const m of ['léger', 'dense', 'épais', null]) expect(splitLayers(render('machine', m)).layers[2]).toBe(splitLayers(render(null, null)).layers[2])
     }
   })
   test('feu (étape 5) : rien n’est dessiné côté serveur ; mélange « écran » en sombre, « produit » en clair', () => {
@@ -110,12 +120,12 @@ describe('structure', () => {
 
 describe('gardes (lecture du code)', () => {
   const lire = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
-  test('VfxOverlay branche les six calques, pluie et neige reçoivent la pause', () => {
+  test('VfxOverlay branche les sept calques, pluie et neige reçoivent la pause', () => {
     const src = lire('./VfxOverlay.jsx')
-    for (const n of ['FogLayer', 'FireLayer', 'RainLayer', 'SnowLayer', 'UnderwaterLayer', 'SunLayer']) {
+    for (const n of ['FogLayer', 'FireLayer', 'MachineLayer', 'RainLayer', 'SnowLayer', 'UnderwaterLayer', 'SunLayer']) {
       expect(src).toContain(`import ${n} from './vfx/${n}'`)
     }
-    expect(src).toMatch(/<FogLayer[^>]*\/>\s*<FireLayer[^>]*\/>\s*<RainLayer[^>]*\/>\s*<SnowLayer[^>]*\/>\s*<UnderwaterLayer[^>]*\/>\s*<SunLayer[^>]*\/>/)
+    expect(src).toMatch(/<FogLayer[^>]*\/>\s*<FireLayer[^>]*\/>\s*<MachineLayer[^>]*\/>\s*<RainLayer[^>]*\/>\s*<SnowLayer[^>]*\/>\s*<UnderwaterLayer[^>]*\/>\s*<SunLayer[^>]*\/>/)
     expect(src).toContain('<RainLayer {...props} />')
     expect(src).toContain('<SnowLayer {...props} />')
     expect(src).toContain('<SunLayer {...props} getSize={getSize} />')

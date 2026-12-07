@@ -9,7 +9,7 @@
 // La fonction renvoie TOUTES les ambiances actives, dans l'ordre du fichier. Le lecteur
 // n'en joue toujours qu'une (la première, comme avant) : jouer deux ambiances en même
 // temps est une décision encore ouverte (l'admin propose deux colonnes).
-export const AMBIANCE_TYPES = ['fog', 'fire', 'rain', 'snow', 'underwater', 'sun']
+export const AMBIANCE_TYPES = ['fog', 'fire', 'rain', 'snow', 'underwater', 'sun', 'machine']   // machine : étape 5 bis
 
 export function trackCovers(segments, track, index) {
   const si = segments.findIndex(s => s.id === track.startSegmentId || s._id === track.startSegmentId)
