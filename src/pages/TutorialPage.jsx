@@ -8,6 +8,7 @@ import { applyEmojiMode } from '../utils/emojiDict.jsx'
 import { applyBionicReading } from '../utils/bionicReading.jsx'
 import { createUiSound } from '../utils/uiSounds.js'
 import { playClicSettings } from '../App.jsx'
+import { loadMoinsEffets } from '../utils/moinsEffets.js'
 
 // Whoosh de passage entre écrans (Howler, même son et même volume que ceux du menu)
 const WHOOSH = createUiSound('/sounds/Whoosh-3.mp3', 0.15)
@@ -758,6 +759,8 @@ function TutorialPage() {
   const location = useLocation()
   // Arrivée par l'icône animée de l'accueil : le premier écran se dessine (une seule fois)
   const [arrivee, setArrivee] = useState(() => Boolean(location.state?.fromIcon))
+  // « Moins d'effets » (étape 7 bis) : l'arrivée est un simple fondu (les traits ne poussent pas, rien ne monte)
+  const [arriveeDouce] = useState(() => loadMoinsEffets())
   const [screenIndex, setScreenIndex] = useState(0)
   const [transitioning, setTransitioning] = useState(false)
   const [canAdvance, setCanAdvance] = useState(false)
@@ -891,9 +894,14 @@ function TutorialPage() {
         .tut-arrivee .tut-a-fleche-g { animation: tut-a-monte 900ms ${EASE.out} 210ms backwards; }
         .tut-arrivee .tut-a-fleche-d { animation: tut-a-monte 900ms ${EASE.out} 260ms backwards; }
         .tut-arrivee .tut-a-croix { animation: tut-a-apparait 800ms ${EASE.out} 340ms backwards; }
+        .tut-arrivee[data-arrivee-douce] .tut-a-trait-haut, .tut-arrivee[data-arrivee-douce] .tut-a-trait-bas,
+        .tut-arrivee[data-arrivee-douce] .tut-a-points, .tut-arrivee[data-arrivee-douce] .tut-a-consigne,
+        .tut-arrivee[data-arrivee-douce] .tut-a-fleche-g, .tut-arrivee[data-arrivee-douce] .tut-a-fleche-d,
+        .tut-arrivee[data-arrivee-douce] .tut-a-croix { animation: tut-a-apparait 700ms ease backwards; }
       `}</style>
       <div
         className={arrivee && screenIndex === 0 ? 'tut-arrivee' : undefined}
+        data-arrivee-douce={arriveeDouce ? '' : undefined}
         onClick={handleTap}
         style={{
           position: 'fixed',

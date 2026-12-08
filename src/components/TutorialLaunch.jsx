@@ -6,10 +6,13 @@
 // Un voile transparent bloque les touchers pendant l'animation.
 import { useEffect, useRef, useState } from 'react'
 import TutorialIcon from './TutorialIcon.jsx'
-import { LAUNCH_WHOOSH, LAUNCH_TIMING, LAUNCH_TARGET_BOX } from '../utils/tutorialLaunch.js'
+import { LAUNCH_WHOOSH, LAUNCH_TIMING, LAUNCH_TARGET_BOX, LAUNCH_DOUX } from '../utils/tutorialLaunch.js'
+import { loadMoinsEffets } from '../utils/moinsEffets.js'
 
 export default function TutorialLaunch({ from, variant = 'accueil', onDone }) {
-  const T = LAUNCH_TIMING[variant] ?? LAUNCH_TIMING.accueil
+  // « Moins d'effets » (étape 7 bis) : lu une fois, au toucher
+  const [doux] = useState(() => loadMoinsEffets())
+  const T = doux ? LAUNCH_DOUX : (LAUNCH_TIMING[variant] ?? LAUNCH_TIMING.accueil)
   const [go, setGo] = useState(false)
   // onDone lu au dernier moment : l'animation ne repart pas si la page se redessine
   const doneRef = useRef(onDone)
@@ -23,6 +26,22 @@ export default function TutorialLaunch({ from, variant = 'accueil', onDone }) {
     const tEnd = setTimeout(() => doneRef.current?.(), T.end)
     return () => { cancelAnimationFrame(raf1); cancelAnimationFrame(raf2); clearTimeout(tWhoosh); clearTimeout(tEnd) }
   }, [T])
+
+  if (doux) {
+    // l'icône reste à sa place et s'efface en fondu ; aucun déplacement
+    return (
+      <div aria-hidden="true" className={`tl-launch tl-doux${go ? ' tl-go' : ''}`} style={{ position: 'fixed', inset: 0, zIndex: 10050 }}>
+        <div style={{
+          position: 'fixed', left: from.left, top: from.top, width: from.width, height: from.height,
+          color: 'var(--color-text-focus)',
+          opacity: go ? 0 : from.opacity,
+          transition: `opacity ${T.fade}ms ease`,
+        }}>
+          <TutorialIcon />
+        </div>
+      </div>
+    )
+  }
 
   const size = from.width
   const cx = from.left + from.width / 2

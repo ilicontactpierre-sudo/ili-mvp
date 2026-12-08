@@ -6,6 +6,7 @@ import { playClicILi } from '../App.jsx'
 import TutorialIcon from '../components/TutorialIcon.jsx'
 import TutorialLaunch from '../components/TutorialLaunch.jsx'
 import { LAUNCH_WHOOSH } from '../utils/tutorialLaunch.js'
+import { loadMoinsEffets } from '../utils/moinsEffets.js'
 
 // ── Composant ligne d'histoire enrichie ──────────────────────────────────────
 function StoryRow({ story, onNavigate }) {
@@ -112,7 +113,7 @@ function HomePage() {
     const r = icon.getBoundingClientRect()
     if (!r.width) { navigate('/tutoriel'); return } // icône non mesurable : passage direct
     const opacity = parseFloat(getComputedStyle(target).opacity) || 0.62
-    setLaunch({ variant, from: { left: r.left, top: r.top, width: r.width, height: r.height, opacity } })
+    setLaunch({ variant, from: { left: r.left, top: r.top, width: r.width, height: r.height, opacity }, doux: loadMoinsEffets() })
   }
   const handleLaunchDone = useCallback(() => {
     navigate('/tutoriel', { state: { fromIcon: true } })
@@ -149,6 +150,22 @@ function HomePage() {
     const from = logoFrom
     const el = logoRef.current
     if (!from || !el) return undefined
+    if (loadMoinsEffets()) {
+      // « Moins d'effets » (étape 7 bis, 08/12/2026) : pas de vol, le logo apparaît en fondu à sa place
+      el.style.transition = 'none'
+      el.style.opacity = '0'
+      el.getBoundingClientRect()
+      const raf = requestAnimationFrame(() => {
+        el.style.transition = 'opacity 700ms ease'
+        el.style.opacity = ''
+      })
+      const done = setTimeout(() => {
+        el.style.transition = ''
+        el.style.opacity = ''
+        try { window.history.replaceState({ ...window.history.state, usr: null }, '') } catch { /* rien */ }
+      }, 800)
+      return () => { cancelAnimationFrame(raf); clearTimeout(done); el.style.transition = ''; el.style.opacity = '' }
+    }
     const to = el.getBoundingClientRect()
     const toFont = parseFloat(getComputedStyle(el).fontSize) || 1
     const scale = from.fontSize / toFont
@@ -322,9 +339,13 @@ function HomePage() {
           pointer-events: none !important;
         }
         .hp-launch .sm-tuto-btn { opacity: 0 !important; animation: none !important; transition: none !important; }
+        /* « Moins d'effets » (étape 7 bis) : même effacement, en simple fondu (ni flou ni glissement) */
+        @keyframes hp-sortie-douce { from { opacity: 1; } to { opacity: 0; } }
+        .hp-launch--doux .logo-container > * { filter: none !important; transform: none !important; }
+        .hp-launch--doux .story-card { animation-name: hp-sortie-douce !important; }
       `}</style>
 
-      <div className={`home-page${fromEnd ? ' home-page--from-end' : ''}${launch ? ` hp-launch hp-launch--${launch.variant}` : ''}`}>
+      <div className={`home-page${fromEnd ? ' home-page--from-end' : ''}${launch ? ` hp-launch hp-launch--${launch.variant}` : ''}${launch?.doux ? ' hp-launch--doux' : ''}`}>
         <div className={`logo-container ${isMoving ? 'logo-open' : ''}`}>
           <h1
             ref={logoRef}
