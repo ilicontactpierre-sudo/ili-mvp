@@ -14,6 +14,7 @@
 import { useMemo, useRef } from 'react'
 import { createUnderwater } from './underwater'
 import { useParticleEffect } from './useParticleEffect'
+import { VFX_LEVELS } from './levels'
 
 const WATER_HOST_STYLE = { position: 'fixed', inset: 0, pointerEvents: 'none', overflow: 'hidden' }
 
@@ -27,7 +28,7 @@ export default function UnderwaterLayer({ activeType, activeMode }) {
     <>
       <div ref={uwRef} className="vfx-ambiance" style={{
         position: 'fixed', inset: 0,
-        zIndex: 9100, pointerEvents: 'none', overflow: 'hidden',
+        zIndex: VFX_LEVELS.underwater, pointerEvents: 'none', overflow: 'hidden',
       }} />
       <div ref={waterRef} className="vfx-water-host" aria-hidden="true" style={WATER_HOST_STYLE} />
     </>

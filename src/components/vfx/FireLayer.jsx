@@ -13,6 +13,7 @@ import { useMemo, useRef } from 'react'
 import { createFire } from './fire'
 import { useParticleEffect } from './useParticleEffect'
 import { useVfx } from './hooks'
+import { VFX_LEVELS } from './levels'
 
 export default function FireLayer({ activeType, activeMode }) {
   const fireRef = useRef(null)
@@ -25,10 +26,10 @@ export default function FireLayer({ activeType, activeMode }) {
     <>
       <div ref={fireRef} className="vfx-ambiance" style={{
         position: 'fixed', inset: 0,
-        zIndex: 9400, pointerEvents: 'none', overflow: 'hidden',
+        zIndex: VFX_LEVELS.fire, pointerEvents: 'none', overflow: 'hidden',
       }} />
       <div ref={flameRef} className="vfx-fire-host" aria-hidden="true" style={{
-        position: 'fixed', inset: 0, zIndex: 9400, pointerEvents: 'none', overflow: 'hidden',
+        position: 'fixed', inset: 0, zIndex: VFX_LEVELS.fire, pointerEvents: 'none', overflow: 'hidden',
         mixBlendMode: vfx?.blend ?? 'screen',
       }} />
     </>

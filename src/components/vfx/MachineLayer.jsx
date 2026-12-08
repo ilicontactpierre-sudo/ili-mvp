@@ -8,6 +8,7 @@
 import { useRef } from 'react'
 import { createMachine } from './machine'
 import { useParticleEffect } from './useParticleEffect'
+import { VFX_LEVELS } from './levels'
 
 export default function MachineLayer({ activeType, activeMode }) {
   const machineRef = useRef(null)
@@ -17,7 +18,7 @@ export default function MachineLayer({ activeType, activeMode }) {
   return (
       <div ref={machineRef} className="vfx-ambiance" style={{
         position: 'fixed', inset: 0,
-        zIndex: 9500, pointerEvents: 'none', overflow: 'hidden',
+        zIndex: VFX_LEVELS.machine, pointerEvents: 'none', overflow: 'hidden',
       }}>
         <div ref={hostRef} style={{ position: 'absolute', inset: 0 }} />
       </div>

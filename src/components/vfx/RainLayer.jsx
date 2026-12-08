@@ -5,6 +5,7 @@
 import { useRef } from 'react'
 import { createRain } from './rain'
 import { useParticleEffect } from './useParticleEffect'
+import { VFX_LEVELS } from './levels'
 
 export default function RainLayer({ activeType, activeMode }) {
   const rainRef = useRef(null)
@@ -14,7 +15,7 @@ export default function RainLayer({ activeType, activeMode }) {
   return (
       <div ref={rainRef} className="vfx-ambiance" style={{
         position: 'fixed', inset: 0,
-        zIndex: 9300, pointerEvents: 'none', overflow: 'hidden',
+        zIndex: VFX_LEVELS.rain, pointerEvents: 'none', overflow: 'hidden',
       }}>
         <div ref={hostRef} className="vfx-text-band" style={{ position: 'absolute', inset: 0 }} />
       </div>

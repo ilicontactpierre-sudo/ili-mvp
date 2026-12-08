@@ -108,6 +108,14 @@ describe('Moins d’effets : ce que retirent les styles (vfx.css)', () => {
     expect(r).not.toContain('display')
   })
 
+  // Étape 7 (08/12/2026, décision de Pierre) : tout le feu à 40 % (intensité du labo)
+  it('feu : tout le feu à 40 %, sans le retirer ni le figer', () => {
+    const r = regle('html.ili-moins-effets .vfx-fire-host {')
+    expect(r).toContain('opacity: 0.4;')
+    expect(r).not.toContain('animation')
+    expect(r).not.toContain('display')
+  })
+
   it('les apparitions du texte ne sont jamais touchées', () => {
     for (const garde of ['typewriter', 'tw-', 'erased', 'rupture', 'fondu', 'apparition', 'story-reader']) {
       expect(bloc).not.toContain(garde)

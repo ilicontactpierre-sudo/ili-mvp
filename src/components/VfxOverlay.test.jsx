@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import VfxOverlay from './VfxOverlay'
+import { VFX_LEVELS } from './vfx/levels'
 
 const CASES = [
   [null, null], ['fog', 'dense'], ['fire', 'bougie'], ['fire', 'brasier'], ['fire', 'inferno'], ['fire', null],
@@ -34,15 +35,16 @@ const LAYERS = ['brouillard', 'feu', 'machine', 'pluie', 'neige', 'sous l’eau'
 // sont inchangées). Étape 5 : feu fluide du labo, nouvelle empreinte (les 5 autres sont
 // inchangées). Étape 5 bis : calque de la machine ajouté (nouvelle empreinte), les 6
 // autres sont inchangées. Étape 6 : soleil du labo, nouvelle empreinte (les 6 autres
-// sont inchangées).
+// sont inchangées). Étape 7 : les 7 empreintes changent, seulement par le niveau
+// d'affichage (sous le menu des réglages ; HTML exact vérifié par le test d'ordre).
 const EXPECTED = {
-  brouillard:   'dc16c951bf58d8cd',
-  feu:          '14ee9f7d4123b882',
-  machine:      'dc16c951bf58d8cd',   // même calque vide que le brouillard
-  pluie:        'f1153ad25720c6ea',
-  neige:        '5664b12bd40d63c6',
-  'sous l’eau': '4c82eb51b7b2f8ab',
-  soleil:       '0f2ca3270b9be85d',   // étape 6 : soleil du labo
+  brouillard:   '6ff099e40f1d28e3',
+  feu:          'ccc40a045a802be5',
+  machine:      '6ff099e40f1d28e3',   // même calque vide que le brouillard
+  pluie:        'fe672fe9ed402909',
+  neige:        'd3ef9a2e90917563',
+  'sous l’eau': '241574f02d32b84b',
+  soleil:       '22bf1530eb843077',   // étape 6 : soleil du labo
 }
 
 const render = (type, mode) =>
@@ -79,9 +81,10 @@ describe('structure', () => {
   test('sept calques dans l’ordre, plein écran, sans capter les touchers, cachés au départ', () => {
     const { layers } = splitLayers(render(null, null))
     const z = layers.map((l) => Number(/z-index:(\d+)/.exec(l)[1]))
-    expect(z).toEqual([9500, 9400, 9500, 9300, 9200, 9100, 9000])
+    // Étape 7 : toutes sous le menu des réglages (7999), même ordre qu'avant (vfx/levels.js)
+    expect(z).toEqual([7500, 7400, 7500, 7300, 7200, 7100, 7000])
     // Feu (étape 5) : calque vide, suivi du calque du feu (même hauteur), mélangé à la page.
-    expect(layers[1]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden"></div><div class="vfx-fire-host" aria-hidden="true" style="position:fixed;inset:0;z-index:9400;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
+    expect(layers[1]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:7400;pointer-events:none;overflow:hidden"></div><div class="vfx-fire-host" aria-hidden="true" style="position:fixed;inset:0;z-index:7400;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
     // Pluie et neige (étape 2) : calque toujours là, vide tant qu'aucun effet ne tourne ;
     // la zone intérieure porte la bande « texte protégé ».
     for (const i of [3, 4]) {
@@ -89,13 +92,13 @@ describe('structure', () => {
     }
     // Brouillard (étape 3) : calque toujours là, vide tant qu'aucun effet ne tourne ; pas
     // de bande CSS (la simulation protège le texte elle-même).
-    expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
+    expect(layers[0]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:7500;pointer-events:none;overflow:hidden"><div style="position:absolute;inset:0"></div></div>')
     // Machine (étape 5 bis) : comme le brouillard, au-dessus du feu.
     expect(layers[2]).toBe(layers[0])
     // Sous-marin (étape 4 bis) : calque vide, suivi du calque de l'eau (fixe, sans z-index).
-    expect(layers[5]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
+    expect(layers[5]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:7100;pointer-events:none;overflow:hidden"></div><div class="vfx-water-host" aria-hidden="true" style="position:fixed;inset:0;pointer-events:none;overflow:hidden"></div>')
     // Soleil (étape 6) : calque vide, suivi du calque du soleil (même hauteur), mélangé à la page.
-    expect(layers[6]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:9000;pointer-events:none;overflow:hidden"></div><div class="vfx-sun-host" aria-hidden="true" style="position:fixed;inset:0;z-index:7900;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
+    expect(layers[6]).toBe('<div class="vfx-ambiance" style="position:fixed;inset:0;z-index:7000;pointer-events:none;overflow:hidden"></div><div class="vfx-sun-host" aria-hidden="true" style="position:fixed;inset:0;z-index:7000;pointer-events:none;overflow:hidden;mix-blend-mode:screen"></div>')
   })
   test('brouillard (étape 3) : rien n’est dessiné côté serveur, quel que soit le thème', () => {
     for (const theme of THEMES) {
@@ -154,9 +157,16 @@ describe('gardes (lecture du code)', () => {
     const rs = lire('./ReaderSettings.jsx'), menu = rs.slice(rs.indexOf('.rs-menu {'))
     const menuZ = Number(/z-index: (\d+);/.exec(menu.slice(0, menu.indexOf('\n        }')))[1])
     expect(menuZ).toBe(7999)
-    expect(sun).toContain('export const SUN_HOST_Z = 7900')
-    expect(sun).toContain('zIndex: SUN_HOST_Z,')
-    expect(7900).toBeLessThan(menuZ)
+    // étape 7 : toutes les ambiances sous le menu, même ordre qu'avant, au-dessus de 0
+    const L = VFX_LEVELS
+    for (const v of Object.values(L)) { expect(v).toBeLessThan(menuZ); expect(v).toBeGreaterThan(1000) }
+    expect([L.sun, L.underwater, L.snow, L.rain, L.fire, L.fog]).toEqual([...[L.sun, L.underwater, L.snow, L.rain, L.fire, L.fog]].sort((a, b) => a - b))
+    expect(L.machine).toBe(L.fog)
+    for (const [f, k] of [['Sun', 'sun'], ['Underwater', 'underwater'], ['Snow', 'snow'], ['Rain', 'rain'], ['Fire', 'fire'], ['Fog', 'fog'], ['Machine', 'machine']]) {
+      const src = lire(`./vfx/${f}Layer.jsx`)
+      expect(src).toContain(`zIndex: VFX_LEVELS.${k},`)
+      expect(src).not.toMatch(/zIndex: \d/)
+    }
   })
   test('pluie et neige (étape 2) : moteurs du labo branchés par useParticleEffect', () => {
     for (const [f, type, create] of [['RainLayer.jsx', 'rain', 'createRain'], ['SnowLayer.jsx', 'snow', 'createSnow']]) {

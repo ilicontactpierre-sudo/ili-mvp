@@ -333,3 +333,9 @@ html.ili-moins-effets .vfx-ambiance > * {
 @keyframes vfx-fog-drift-r { from { transform: translate3d(calc(-1 * var(--s)), 0, 0) } to { transform: translate3d(0, 0, 0) } }
 @keyframes vfx-fog-bob { from { transform: translate3d(0, -14px, 0) } to { transform: translate3d(0, 16px, 0) } }
 
+
+/* Feu : avec « Moins d'effets », tout le feu à 40 % (étape 7, 08/12/2026, décision de
+   Pierre : intensité du laboratoire, oubliée à l'étape 5), en plus de son calme (FIRE_MOINS). */
+html.ili-moins-effets .vfx-fire-host {
+  opacity: 0.4;
+}
