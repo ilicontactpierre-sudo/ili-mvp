@@ -48,6 +48,7 @@ function healSoundTracksAgainstLibrary(tracks, soundLibrary) {
 import { forwardRef, useImperativeHandle } from 'react'
 import { reuseUnchanged } from '../utils/historyReuse'
 import { loginErrorMessage } from '../utils/adminLogin.js'
+import { newWorkBase, ensureWorksIndex, findWorkForSlug, rememberSlug } from '../utils/draftStore.js'
 
 const SplitPreviewPane = forwardRef(function SplitPreviewPane({ storyData, soundLibrary = [], onClose, topOffset = 89, leftOffset = null }, ref) {
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -964,6 +965,10 @@ function AdminPage() {
   const [storyText, setStoryText] = useState('')
   // Voyant de sauvegarde (lot sérénité) : l'histoire affichée vient-elle de la liste publiée ?
   const [openedFromPublished, setOpenedFromPublished] = useState(false)
+  // Lot sérénité, étape 4 : base de rangement fixe du travail en cours (brouillon,
+  // versions), et compteur d'ouvertures (chaque ouverture fait réexaminer le brouillon).
+  const [workBase, setWorkBase] = useState(() => newWorkBase())
+  const [openNonce, setOpenNonce] = useState(0)
   const [granularity, setGranularity] = useState(5)
   const [isCutting, setIsCutting] = useState(false)
   const [segments, setSegments] = useState([])
@@ -1531,6 +1536,12 @@ function AdminPage() {
   };
 
   // Restaurer un snapshot (depuis DraftManager ou StoryLoader)
+  // Ouvrir un autre travail de ce navigateur (Versions › Autres travaux, ou « Reprendre »).
+  const handleOpenWork = (base, snapshot) => {
+    setWorkBase(base)
+    setOpenNonce(n => n + 1)
+    handleRestoreSnapshot(snapshot)
+  }
   const handleRestoreSnapshot = (snapshot) => {
     setOpenedFromPublished(false)
     console.log('[restore] snapshot reçu :', JSON.stringify(snapshot, null, 2))
@@ -1581,6 +1592,14 @@ function AdminPage() {
   // Charger une histoire depuis StoryLoader
   const handleLoadStory = (storyData) => {
     setOpenedFromPublished(true)
+    // Le travail déjà passé par ce slug (même renommé depuis), sinon un nouveau.
+    const loadedSlug = storyData.id || storyData.slug || ''
+    let base
+    try { base = findWorkForSlug(ensureWorksIndex(localStorage), loadedSlug) } catch { /* stockage illisible */ }
+    base = base || newWorkBase()
+    try { rememberSlug(localStorage, base, loadedSlug) } catch { /* stockage plein : retrouvé par la liste */ }
+    setWorkBase(base)
+    setOpenNonce(n => n + 1)
     // Idem : un historique d'une autre histoire ne doit jamais survivre au chargement.
     setHistory([])
     setHistoryIndex(-1)
@@ -1942,6 +1961,8 @@ function AdminPage() {
   // Réinitialiser pour une nouvelle histoire
   const handleNewStory = () => {
     setOpenedFromPublished(false)
+    setWorkBase(newWorkBase())
+    setOpenNonce(n => n + 1)
     setStoryTitle('')
     setStoryAuthor('')
     setStorySlug('')
@@ -2258,6 +2279,9 @@ function AdminPage() {
         masterVolume={storyMasterVolume}
         pastedText={storyText}
         openedFromPublished={openedFromPublished}
+        workBase={workBase}
+        openNonce={openNonce}
+        onOpenWork={handleOpenWork}
         onRestore={handleRestoreSnapshot}
         isSplitView={isSplitView}
         onToggleSplit={() => setIsSplitView(v => !v)}

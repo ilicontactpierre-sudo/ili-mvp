@@ -189,11 +189,12 @@ export function computeSaveStatus({ error = null, dirtySince = null, dueAt = nul
   return { tone: 'idle', text: openedFromPublished ? 'Identique à la version publiée' : "Rien de modifié depuis l'ouverture" }
 }
 
+// Pour la barre sombre de l'admin (#1a1a1e) : textes clairs, contraste ≥ 6:1.
 export const STATUS_COLORS = {
-  error:   { dot: '#dc3545', text: '#b02a37' },
-  pending: { dot: '#e69500', text: '#8a5300' },
-  saved:   { dot: '#28a745', text: '#1e6b34' },
-  idle:    { dot: '#9a9aa6', text: '#555555' },
+  error:   { dot: '#ff5c6a', text: '#ff8a94' },
+  pending: { dot: '#f5a524', text: '#f5b754' },
+  saved:   { dot: '#34c759', text: '#6fdc8f' },
+  idle:    { dot: '#8a8a96', text: 'rgba(255, 255, 255, 0.66)' },
 }
 
 export function copyFileName(slug, now) {
@@ -212,4 +213,153 @@ export function depsChanged(prev, next) {
     if (Object.is(p, v)) return false
     return !(Array.isArray(p) && Array.isArray(v) && p.length === 0 && v.length === 0)
   })
+}
+
+// ── Travaux : une base de rangement fixe par histoire en cours (étape 4) ──────
+// Le brouillon, les versions et la mise de côté d'un travail sont rangés sous
+// draftKeys(base), et la base ne change plus jamais, même si le titre ou le slug
+// changent. Travaux existants : base = leur ancien slug (aucune donnée déplacée).
+// Nouveaux travaux : base « @… », qu'un slug ne peut pas produire.
+// Le répertoire `ili_works` dit, pour chaque base, son titre et les slugs par lesquels
+// le travail est passé. Il se reconstruit à partir des clés si besoin.
+
+export const WORKS_KEY = 'ili_works'
+const DATA_KEY = /^ili_(draft|history|aside)_(.+)$/
+
+export function newWorkBase(now = Date.now()) {
+  return `@${now.toString(36)}${Math.random().toString(36).slice(2, 6)}`
+}
+export const isLegacySlugBase = (base) => Boolean(base) && !base.startsWith('@') && base !== 'unsaved'
+
+export function readWorks(storage) {
+  const w = readJson(storage, WORKS_KEY)
+  return w && typeof w === 'object' && !Array.isArray(w) ? w : {}
+}
+
+function writeWorks(storage, works) {
+  try { storage.setItem(WORKS_KEY, JSON.stringify(works)); return true } catch { return false }
+}
+
+// Ce qu'un travail contient vraiment (lu dans le stockage).
+export function workSummary(storage, base) {
+  const keys = draftKeys(base)
+  const draft = readJson(storage, keys.draft)
+  const aside = readJson(storage, keys.aside)
+  const hist = readJson(storage, keys.history)
+  const versions = Array.isArray(hist) ? hist : []
+  const dates = [draft?.savedAt, aside?.savedAt, ...versions.map(v => v.savedAt)]
+    .map(d => Date.parse(d)).filter(Number.isFinite)
+  const best = (hasContent(draft) && draft) || (hasContent(aside) && aside) || versions[0] || null
+  return {
+    base,
+    draft: hasContent(draft) ? draft : null,
+    aside: hasContent(aside) ? aside : null,
+    versionsCount: versions.length,
+    latestVersion: versions[0] || null,
+    title: best?.title || '',
+    author: best?.author || '',
+    slug: best?.slug || '',
+    lastAt: dates.length ? Math.max(...dates) : 0,
+    empty: !hasContent(draft) && !hasContent(aside) && versions.length === 0,
+  }
+}
+
+// Ajoute au répertoire chaque base présente dans le stockage et pas encore connue.
+// Idempotent ; si l'écriture échoue, renvoie quand même le répertoire complété.
+export function ensureWorksIndex(storage) {
+  const works = readWorks(storage)
+  const bases = new Set()
+  try {
+    for (let i = 0; i < storage.length; i++) {
+      const m = DATA_KEY.exec(storage.key(i) || '')
+      if (m) bases.add(m[2])
+    }
+  } catch { /* stockage illisible : on garde ce qu'on a */ }
+  let changed = false
+  for (const base of bases) {
+    if (works[base]) continue
+    const s = workSummary(storage, base)
+    works[base] = {
+      title: s.title, author: s.author,
+      slugs: [...new Set([isLegacySlugBase(base) ? base : null, s.slug || null].filter(Boolean))],
+      updatedAt: s.lastAt || 0,
+    }
+    changed = true
+  }
+  if (changed) writeWorks(storage, works)
+  return works
+}
+
+// Le travail passé par ce slug (le plus récent s'il y en a plusieurs), ou null.
+export function findWorkForSlug(works, slug) {
+  if (!slug) return null
+  let found = null
+  for (const [base, w] of Object.entries(works)) {
+    if (!Array.isArray(w.slugs) || !w.slugs.includes(slug)) continue
+    if (!found || (w.updatedAt || 0) > (works[found].updatedAt || 0)) found = base
+  }
+  return found
+}
+
+// Après une sauvegarde réussie : titre, auteur, slug du moment, date.
+export function touchWork(storage, base, { title = '', author = '', slug = '' } = {}, now = Date.now()) {
+  const works = readWorks(storage)
+  const w = works[base] || { slugs: [] }
+  const slugs = Array.isArray(w.slugs) ? w.slugs.filter(s => s !== slug) : []
+  if (slug) slugs.push(slug)
+  works[base] = { ...w, title, author, slugs: slugs.slice(-30), updatedAt: now }
+  return writeWorks(storage, works)
+}
+
+// Les autres travaux de ce navigateur, du plus récent au plus ancien (sans les vides).
+export function listOtherWorks(storage, currentBase) {
+  const works = ensureWorksIndex(storage)
+  return Object.keys(works)
+    .filter(base => base !== currentBase)
+    .map(base => workSummary(storage, base))
+    .filter(s => !s.empty)
+    .sort((a, b) => b.lastAt - a.lastAt)
+}
+
+// Le dernier travail touché dans ce navigateur, pour « Reprendre » (ou null).
+export function lastWork(storage, currentBase) {
+  return listOtherWorks(storage, currentBase)[0] || null
+}
+
+// Ce qu'on rouvre d'un travail : son brouillon, sinon la mise de côté, sinon sa dernière version.
+export function workSnapshotToOpen(summary) {
+  return summary?.draft || summary?.aside || summary?.latestVersion || null
+}
+
+export function formatDay(ts) {
+  const d = new Date(ts)
+  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} à ${formatClock(d)}`
+}
+
+// Anciennes versions sans identifiant ni nom : on leur en donne un, toujours le même.
+export function normalizeVersions(list) {
+  return (Array.isArray(list) ? list : []).map((v, i) => ({
+    ...v,
+    id: v.id || `v_legacy_${i}_${Date.parse(v.savedAt) || 0}`,
+    name: v.name || v.label || `Version ${i + 1}`,
+  }))
+}
+
+// Versions : supprimer / renommer en relisant d'abord le stockage (deux onglets).
+export function updateVersions(storage, keys, change) {
+  const next = change(normalizeVersions(readJson(storage, keys.history)))
+  storage.setItem(keys.history, JSON.stringify(next))
+  return next
+}
+
+// Ouverture d'une histoire publiée : noter tout de suite son slug pour ce travail,
+// pour la retrouver même si le titre (donc le slug) change avant la 1re sauvegarde.
+export function rememberSlug(storage, base, slug) {
+  if (!slug) return false
+  const works = readWorks(storage)
+  const w = works[base] || { title: '', author: '', slugs: [], updatedAt: 0 }
+  const slugs = Array.isArray(w.slugs) ? w.slugs : []
+  if (slugs.includes(slug) && works[base]) return true
+  works[base] = { ...w, slugs: [...slugs, slug].slice(-30) }
+  return writeWorks(storage, works)
 }

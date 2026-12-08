@@ -6,6 +6,8 @@ import {
   draftKeys, hasContent, contentSignature, sameContent, asideVersionName,
   archiveAsVersion, settlePendingDraft, dropAside,
   formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged,
+  WORKS_KEY, newWorkBase, isLegacySlugBase, readWorks, workSummary, ensureWorksIndex, findWorkForSlug,
+  touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay, normalizeVersions, updateVersions, rememberSlug,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -14,6 +16,8 @@ function fakeStorage(initial = {}, { full = () => false } = {}) {
   return {
     map: m,
     getItem: (k) => (m.has(k) ? m.get(k) : null),
+    get length() { return m.size },
+    key: (i) => [...m.keys()][i] ?? null,
     setItem: (k, v) => {
       if (full(k)) { const e = new Error('plein'); e.name = 'QuotaExceededError'; throw e }
       m.set(k, String(v))
@@ -182,7 +186,7 @@ describe('branchements (gardes)', () => {
   const admin = readFileSync(new URL('../pages/AdminPage.jsx', import.meta.url), 'utf8')
   it('DraftManager passe par draftStore et ne relit plus le brouillon lui-même', () => {
     expect(dm).toContain("from '../../utils/draftStore.js'")
-    expect(dm).toContain('settlePendingDraft(localStorage, draftKeys(current.slug), current)')
+    expect(dm).toContain('settlePendingDraft(localStorage, draftKeys(snapshotDataRef.current.base), current)')
     expect(dm).not.toContain('localStorage.getItem(draftKey)')
   })
   it('sauvegarde auto : rien n’est écrit tant que le brouillon trouvé n’est pas à l’abri', () => {
@@ -336,5 +340,179 @@ describe('depsChanged', () => {
     expect(dm.match(/if \(!changed\) return/g)).toHaveLength(2)
     const save = dm.slice(dm.indexOf('// Une écriture ratée est retentée'))
     expect(save.indexOf('if (!changed) return')).toBeLessThan(save.indexOf('dirtySinceRef.current = new Date()'))
+  })
+})
+
+// ── Étape 4 : base fixe et répertoire des travaux ─────────────────────────────
+describe('bases', () => {
+  it('nouvelle base : « @ », jamais un slug, jamais deux fois la même', () => {
+    const a = newWorkBase(1000), b = newWorkBase(1000)
+    expect(a).toMatch(/^@[a-z0-9]+$/)
+    expect(a).not.toBe(b)
+    expect(isLegacySlugBase(a)).toBe(false)
+    expect(isLegacySlugBase('unsaved')).toBe(false)
+    expect(isLegacySlugBase('pierre-delaup-brooklyn')).toBe(true)
+    expect(isLegacySlugBase('')).toBe(false)
+  })
+})
+
+describe('répertoire des travaux', () => {
+  const v = (name, savedAt, extra = {}) => ({ id: name, name, savedAt, title: 'T', segments: [seg(0)], ...extra })
+  const legacy = () => fakeStorage({
+    'ili_history_pierre-delaup-brooklyn': json([v('Version 2', '2026-11-20T10:00:00Z', { title: 'Brooklyn', author: 'Pierre', slug: 'pierre-delaup-brooklyn' })]),
+    'ili_draft_pierre-delaup-brooklyn-2': json(snap(4, 'P', { title: 'Brooklyn 2', slug: 'pierre-delaup-brooklyn-2', savedAt: '2026-10-01T10:00:00Z' })),
+    'ili_draft_unsaved': json(snap(2, 'P', { title: 'Sans titre', slug: '', savedAt: '2026-09-01T10:00:00Z' })),
+    'ili_theme': 'dark',
+  })
+  it('se construit à partir des clés existantes, sans rien déplacer', () => {
+    const st = legacy()
+    const avant = new Map(st.map)
+    const works = ensureWorksIndex(st)
+    expect(Object.keys(works).sort()).toEqual(['pierre-delaup-brooklyn', 'pierre-delaup-brooklyn-2', 'unsaved'])
+    expect(works['pierre-delaup-brooklyn']).toMatchObject({ title: 'Brooklyn', author: 'Pierre', slugs: ['pierre-delaup-brooklyn'] })
+    expect(works.unsaved.slugs).toEqual([])
+    for (const [k, val] of avant) expect(st.getItem(k)).toBe(val)            // rien n'a bougé
+    expect(readWorks(st)).toEqual(works)                                     // et c'est écrit
+    expect(ensureWorksIndex(st)).toEqual(works)                              // idempotent
+  })
+  it('stockage plein : le répertoire est quand même rendu (reconstruit à la volée)', () => {
+    const st = legacy(); const plein = fakeStorage(Object.fromEntries(st.map), { full: () => true })
+    expect(Object.keys(ensureWorksIndex(plein))).toHaveLength(3)
+    expect(plein.getItem(WORKS_KEY)).toBeNull()
+  })
+  it('répertoire abîmé : ignoré et reconstruit', () => {
+    const st = legacy(); st.setItem(WORKS_KEY, '[1,2]')
+    expect(readWorks(st)).toEqual({})
+    expect(Object.keys(ensureWorksIndex(st))).toHaveLength(3)
+  })
+  it('retrouver un travail par slug : le plus récent, même renommé', () => {
+    const works = {
+      '@a': { slugs: ['x', 'x-suite'], updatedAt: 10 },
+      '@b': { slugs: ['x'], updatedAt: 20 },
+      'y': { slugs: ['y'], updatedAt: 5 },
+      '@c': { updatedAt: 99 },
+    }
+    expect(findWorkForSlug(works, 'x')).toBe('@b')
+    expect(findWorkForSlug(works, 'x-suite')).toBe('@a')
+    expect(findWorkForSlug(works, 'y')).toBe('y')
+    expect(findWorkForSlug(works, 'z')).toBeNull()
+    expect(findWorkForSlug(works, '')).toBeNull()
+  })
+  it('touchWork : titre, auteur, slug du moment (sans doublon, le plus récent en dernier), date', () => {
+    const st = fakeStorage()
+    touchWork(st, '@a', { title: 'B', author: 'P', slug: 's1' }, 100)
+    touchWork(st, '@a', { title: 'B2', author: 'P', slug: 's2' }, 200)
+    touchWork(st, '@a', { title: 'B3', author: 'P', slug: 's1' }, 300)
+    expect(readWorks(st)['@a']).toEqual({ title: 'B3', author: 'P', slugs: ['s2', 's1'], updatedAt: 300 })
+    for (let i = 0; i < 40; i++) touchWork(st, '@a', { slug: `t${i}` }, 400 + i)
+    expect(readWorks(st)['@a'].slugs).toHaveLength(30)
+    expect(touchWork(fakeStorage({}, { full: () => true }), '@a', { slug: 's' })).toBe(false)
+  })
+  it('rememberSlug : ajoute le slug publié sans toucher au titre ni à la date', () => {
+    const st = fakeStorage({ [WORKS_KEY]: json({ '@a': { title: 'B', author: 'P', slugs: ['s1'], updatedAt: 5 } }) })
+    expect(rememberSlug(st, '@a', 'pub')).toBe(true)
+    expect(readWorks(st)['@a']).toEqual({ title: 'B', author: 'P', slugs: ['s1', 'pub'], updatedAt: 5 })
+    rememberSlug(st, '@a', 'pub')
+    expect(readWorks(st)['@a'].slugs).toEqual(['s1', 'pub'])
+    rememberSlug(st, '@new', 'pub2')
+    expect(readWorks(st)['@new']).toEqual({ title: '', author: '', slugs: ['pub2'], updatedAt: 0 })
+    expect(rememberSlug(st, '@a', '')).toBe(false)
+  })
+  it('workSummary : contenu réel, date la plus récente, vide ou pas', () => {
+    const st = legacy()
+    st.setItem('ili_aside_pierre-delaup-brooklyn', json(snap(3, 'P', { title: 'Brooklyn (côté)', savedAt: '2026-12-01T10:00:00Z' })))
+    const s = workSummary(st, 'pierre-delaup-brooklyn')
+    expect(s).toMatchObject({ versionsCount: 1, empty: false, title: 'Brooklyn (côté)', lastAt: Date.parse('2026-12-01T10:00:00Z') })
+    expect(s.draft).toBeNull(); expect(s.aside.segments).toHaveLength(3)
+    expect(workSummary(st, '@rien')).toMatchObject({ empty: true, lastAt: 0, title: '' })
+  })
+  it('autres travaux : sans le travail en cours ni les vides, du plus récent au plus ancien', () => {
+    const st = legacy()
+    rememberSlug(st, '@vide', 'quelque-chose')
+    const list = listOtherWorks(st, 'pierre-delaup-brooklyn-2')
+    expect(list.map(w => w.base)).toEqual(['pierre-delaup-brooklyn', 'unsaved'])
+    expect(lastWork(st, '@courant').base).toBe('pierre-delaup-brooklyn')
+    expect(lastWork(fakeStorage(), '@x')).toBeNull()
+  })
+  it('ce qu’on rouvre : brouillon, sinon mise de côté, sinon dernière version', () => {
+    expect(workSnapshotToOpen({ draft: 'D', aside: 'A', latestVersion: 'V' })).toBe('D')
+    expect(workSnapshotToOpen({ draft: null, aside: 'A', latestVersion: 'V' })).toBe('A')
+    expect(workSnapshotToOpen({ draft: null, aside: null, latestVersion: 'V' })).toBe('V')
+    expect(workSnapshotToOpen(null)).toBeNull()
+  })
+  it('formatDay', () => {
+    expect(formatDay(new Date(2026, 8, 3, 9, 32).getTime())).toBe('03/09 à 9 h 32')
+  })
+})
+
+describe('versions relues avant de changer (deux onglets)', () => {
+  it('normalizeVersions : identifiant et nom stables pour les vieilles versions', () => {
+    const l = [{ savedAt: '2026-01-01T00:00:00Z' }, { label: 'Ancienne' }, { id: 'v', name: 'N' }]
+    const a = normalizeVersions(l), b = normalizeVersions(l)
+    expect(a).toEqual(b)
+    expect(a.map(x => x.name)).toEqual(['Version 1', 'Ancienne', 'N'])
+    expect(a[1].id).toBe('v_legacy_1_0')
+    expect(normalizeVersions(null)).toEqual([])
+  })
+  it('supprimer dans un onglet garde la version ajoutée par l’autre', () => {
+    const st = fakeStorage({ [K.history]: json([{ id: 'v2', name: 'Version 2' }, { id: 'v1', name: 'Version 1' }]) })
+    const next = updateVersions(st, K, list => list.filter(x => x.id !== 'v1'))
+    expect(next.map(x => x.id)).toEqual(['v2'])
+    expect(read(st, K.history).map(x => x.id)).toEqual(['v2'])
+  })
+  it('une vieille version sans identifiant se supprime aussi', () => {
+    const st = fakeStorage({ [K.history]: json([{ name: 'Version 1', savedAt: '2026-01-01T00:00:00Z' }]) })
+    const id = normalizeVersions(read(st, K.history))[0].id
+    expect(updateVersions(st, K, list => list.filter(x => x.id !== id))).toEqual([])
+  })
+})
+
+describe('branchements de l’étape 4 (gardes)', () => {
+  const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+  const admin = readFileSync(new URL('../pages/AdminPage.jsx', import.meta.url), 'utf8')
+  it('DraftManager range tout sous la base fixe, plus jamais sous le slug', () => {
+    expect(dm).toContain('const base = workBase || slug')
+    expect(dm).toContain('const { draft: draftKey, history: versionsKey } = draftKeys(base)')
+    expect(dm).not.toMatch(/draftKeys\((snapshot|current|snapshotDataRef\.current)\.slug\)/)
+    expect(dm).toContain('touchWork(localStorage, snapshotDataRef.current.base, snapshot)')
+  })
+  it('supprimer et renommer relisent le stockage', () => {
+    const del = dm.slice(dm.indexOf('const handleDeleteVersion'), dm.indexOf('const handleCleanupOtherStories'))
+    expect(del).toContain('updateVersions(localStorage, draftKeys(base)')
+    expect(del).not.toContain('versions.filter')
+    const ren = dm.slice(dm.indexOf('const confirmRename'), dm.indexOf('const handleDeleteVersion'))
+    expect(ren).toContain('updateVersions(localStorage, draftKeys(base)')
+    expect(ren).not.toContain('versions.map')
+  })
+  it('chaque ouverture fait réexaminer le brouillon (openNonce)', () => {
+    expect(dm).toContain('}, [draftKey, versionsKey, openNonce])')
+    expect(dm).toContain('const deps = [draftKey, openNonce,')
+    for (const h of ['const handleLoadStory', 'const handleNewStory', 'const handleOpenWork']) {
+      const body = admin.slice(admin.indexOf(h), admin.indexOf(h) + 900)
+      expect(body, h).toContain('setOpenNonce(n => n + 1)')
+    }
+  })
+  it('l’admin : nouvelle base pour une nouvelle histoire, base retrouvée (id ou slug) au chargement', () => {
+    expect(admin).toContain('const [workBase, setWorkBase] = useState(() => newWorkBase())')
+    const load = admin.slice(admin.indexOf('const handleLoadStory'), admin.indexOf('const handleLoadStory') + 900)
+    expect(load).toContain("const loadedSlug = storyData.id || storyData.slug || ''")
+    expect(load).toContain('findWorkForSlug(ensureWorksIndex(localStorage), loadedSlug)')
+    expect(load).toContain('rememberSlug(localStorage, base, loadedSlug)')
+    const nw = admin.slice(admin.indexOf('const handleNewStory'), admin.indexOf('const handleNewStory') + 300)
+    expect(nw).toContain('setWorkBase(newWorkBase())')
+    expect(admin).toContain('workBase={workBase}')
+    expect(admin).toContain('onOpenWork={handleOpenWork}')
+  })
+  it('ouvrir un autre travail sauvegarde d’abord le travail en cours', () => {
+    const ow = dm.slice(dm.indexOf('const openWork = '), dm.indexOf('const toggleVersions'))
+    expect(ow.indexOf('saveAutoDraft()')).toBeLessThan(ow.indexOf('onOpenWork(summary.base, snap)'))
+  })
+  it('un admin vide n’écrit pas de brouillon vide', () => {
+    expect(dm).toContain('if (!hasContent(snapshot) && !snapshot.pastedText && localStorage.getItem(dKey) == null) {')
+  })
+  it('deux onglets : un canal, une présence qui expire, un bandeau', () => {
+    expect(dm).toContain("new BroadcastChannel('ili-admin')")
+    expect(dm).toContain('if (now - o.at > 15000)')
+    expect(dm).toContain("{otherTabs !== 'none' && (")
   })
 })

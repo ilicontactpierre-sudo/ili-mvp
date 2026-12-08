@@ -1,5 +1,9 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged } from '../../utils/draftStore.js'
+import {
+  draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS,
+  copyFileName, depsChanged, hasContent, touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay,
+  normalizeVersions, updateVersions,
+} from '../../utils/draftStore.js'
 function DraftManager({
   title,
   author,
@@ -17,6 +21,9 @@ function DraftManager({
   masterVolume = 1,
   pastedText = '',
   openedFromPublished = false,
+  workBase = '',
+  openNonce = 0,
+  onOpenWork,
   onRestore,
   onOpenPreview,
   isSplitView = false,
@@ -43,6 +50,7 @@ function DraftManager({
     title, author, slug, bookUrl, mood, genre, description,
     segments, soundTracks, vfxTracks, seuil, isSerial, parts, masterVolume, pastedText,
     openedFromPublished,
+    base: workBase || slug,
   }
   // Lot sérénité (08/12/2026) : un brouillon trouvé à l'ouverture n'est jamais écrasé
   // avant « Restaurer » ou « Ignorer » (voir utils/draftStore.js). settledRef : le
@@ -54,7 +62,9 @@ function DraftManager({
   // Dernier contenu vu par chaque effet (voir depsChanged : un simple défilement n'est pas une modification).
   const settleDepsRef = useRef(null)
   const saveDepsRef = useRef(null)
-  const { draft: draftKey, history: versionsKey } = draftKeys(slug)
+  // Étape 4 : tout est rangé sous la base fixe du travail, plus sous le slug.
+  const base = workBase || slug
+  const { draft: draftKey, history: versionsKey } = draftKeys(base)
   useEffect(() => {
     settledRef.current = false
     holdRef.current = true
@@ -62,19 +72,69 @@ function DraftManager({
     setDraftInfo(null)
     try {
       const savedVersions = localStorage.getItem(versionsKey)
-      if (savedVersions) {
-        const parsed = JSON.parse(savedVersions)
-        const migrated = parsed.map((v, i) => ({
-          ...v,
-          id: v.id || `v_legacy_${i}_${Date.parse(v.savedAt) || Date.now()}`,
-          name: v.name || v.label || `Version ${i + 1}`,
-        }))
-        setVersions(migrated)
-      }
+      // Une liste vide aussi : ne jamais garder affichées les versions d'un autre travail.
+      setVersions(normalizeVersions(savedVersions ? JSON.parse(savedVersions) : []))
     } catch (err) {
       console.error('Erreur chargement brouillon/versions:', err)
     }
-  }, [draftKey, versionsKey])
+  }, [draftKey, versionsKey, openNonce])
+  // ── Étape 4 : autres travaux, « Reprendre », deux onglets ──
+  const [otherWorks, setOtherWorks] = useState([])
+  const [showOtherWorks, setShowOtherWorks] = useState(false)
+  const [mountBase] = useState(base)
+  const [resumeOffer, setResumeOffer] = useState(() => {
+    try { return lastWork(localStorage, base) } catch { return null }
+  })
+  const showResume = Boolean(resumeOffer && onOpenWork && base === mountBase)
+  const [otherTabs, setOtherTabs] = useState('none')   // 'none' | 'any' | 'same'
+  const tabIdRef = useRef(null)
+  const othersRef = useRef(new Map())
+  const channelRef = useRef(null)
+  const refreshTabs = useCallback(() => {
+    const now = Date.now()
+    let any = false, same = false
+    for (const [id, o] of othersRef.current) {
+      if (now - o.at > 15000) { othersRef.current.delete(id); continue }
+      any = true
+      if (o.base === snapshotDataRef.current.base) same = true
+    }
+    const next = same ? 'same' : any ? 'any' : 'none'
+    setOtherTabs(prev => (prev === next ? prev : next))
+  }, [])
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return undefined
+    if (!tabIdRef.current) tabIdRef.current = Math.random().toString(36).slice(2)
+    const me = tabIdRef.current
+    const others = othersRef.current
+    const ch = new BroadcastChannel('ili-admin')
+    channelRef.current = ch
+    const send = (type) => { try { ch.postMessage({ type, tab: me, base: snapshotDataRef.current.base }) } catch { /* canal fermé */ } }
+    ch.onmessage = (e) => {
+      const m = e.data || {}
+      if (!m.tab || m.tab === me) return
+      if (m.type === 'bye') others.delete(m.tab)
+      else others.set(m.tab, { base: m.base, at: Date.now() })
+      if (m.type === 'hello') send('here')
+      refreshTabs()
+    }
+    send('hello')
+    const beat = setInterval(() => { send('here'); refreshTabs() }, 5000)
+    const bye = () => send('bye')
+    window.addEventListener('pagehide', bye)
+    return () => {
+      clearInterval(beat)
+      window.removeEventListener('pagehide', bye)
+      send('bye')
+      ch.close()
+      channelRef.current = null
+    }
+  }, [refreshTabs])
+  // Changement de travail : prévenir les autres onglets tout de suite.
+  useEffect(() => {
+    const ch = channelRef.current
+    if (!ch || !tabIdRef.current) return
+    try { ch.postMessage({ type: 'here', tab: tabIdRef.current, base }) } catch { /* canal fermé */ }
+  }, [base])
   useEffect(() => () => {
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
@@ -142,7 +202,7 @@ function DraftManager({
   const settleDraft = useCallback(() => {
     if (settleTimerRef.current) { clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
     const current = createSnapshot({ withPasted: true })
-    const res = settlePendingDraft(localStorage, draftKeys(current.slug), current)
+    const res = settlePendingDraft(localStorage, draftKeys(snapshotDataRef.current.base), current)
     settledRef.current = true
     holdRef.current = res.hold
     // Histoire (ou slug) changée : aucune sauvegarde encore sous ce nom. Un travail déjà
@@ -163,9 +223,16 @@ function DraftManager({
     if (!settledRef.current) settleDraft()
     if (holdRef.current) return false
     const snapshot = createSnapshot({ withPasted: true })
-    const dKey = draftKeys(snapshot.slug).draft
+    const dKey = draftKeys(snapshotDataRef.current.base).draft
+    // Travail encore vide (admin tout juste ouvert) : rien à écrire.
+    if (!hasContent(snapshot) && !snapshot.pastedText && localStorage.getItem(dKey) == null) {
+      dirtySinceRef.current = null
+      refreshStatus()
+      return true
+    }
     try {
       localStorage.setItem(dKey, JSON.stringify(snapshot))
+      touchWork(localStorage, snapshotDataRef.current.base, snapshot)
       markSaved()
       return true
     } catch (err) {
@@ -173,14 +240,14 @@ function DraftManager({
       markFailed(isQuotaError(err) ? 'quota' : 'write')
       return false
     }
-  }, [createSnapshot, settleDraft, markSaved, markFailed])
+  }, [createSnapshot, settleDraft, markSaved, markFailed, refreshStatus])
   // Créer une nouvelle version NOMMÉE. Renvoie l'entrée créée, ou la chaîne
   // 'quota_exceeded' si le stockage local est plein, ou null pour toute
   // autre erreur — handleManualSave adapte son message selon le cas.
   const saveNewVersion = useCallback(() => {
     if (!settledRef.current) settleDraft()
     const snapshot = createSnapshot()
-    const { history: vKey, draft: dKey } = draftKeys(snapshot.slug)
+    const { history: vKey, draft: dKey } = draftKeys(snapshotDataRef.current.base)
     try {
       const existing = JSON.parse(localStorage.getItem(vKey) || '[]')
       const entry = {
@@ -192,6 +259,7 @@ function DraftManager({
       localStorage.setItem(vKey, JSON.stringify(next))
       if (!holdRef.current) localStorage.setItem(dKey, JSON.stringify({ ...snapshot, pastedText: snapshotDataRef.current.pastedText || '' }))
       setVersions(next)
+      touchWork(localStorage, snapshotDataRef.current.base, snapshot)
       if (!holdRef.current) markSaved()
       return entry
     } catch (err) {
@@ -203,14 +271,14 @@ function DraftManager({
   // Le brouillon trouvé est examiné 1 s après le dernier changement affiché (le temps
   // que l'histoire chargée soit entièrement en place).
   useEffect(() => {
-    const deps = [draftKey, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
+    const deps = [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
     const changed = depsChanged(settleDepsRef.current, deps)
     settleDepsRef.current = deps
     if (!changed) return
     if (settledRef.current) return
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
     settleTimerRef.current = setTimeout(settleDraft, 1000)
-  }, [draftKey, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
+  }, [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
   // Sauvegarde auto au plus 30 s après la PREMIÈRE modification non sauvegardée,
   // même si les modifications continuent (avant : 30 s après la dernière).
   // Une écriture ratée est retentée 30 s plus tard, même sans nouvelle modification.
@@ -281,6 +349,25 @@ function DraftManager({
       setTimeout(() => setSaveFeedback(''), 2500)
     }
   }
+  // Ouvrir un autre travail : le travail en cours est d'abord sauvegardé.
+  const openWork = (summary) => {
+    const snap = workSnapshotToOpen(summary)
+    if (!snap || !onOpenWork) return
+    if (!saveAutoDraft() && !window.confirm(
+      "Le travail en cours n'a pas pu être sauvegardé (stockage plein).\n\n" +
+      'Ouvrir quand même « ' + (summary.title || 'Sans titre') + ' » ? Les modifications non sauvegardées seraient perdues.'
+    )) return
+    setShowVersions(false)
+    setShowOtherWorks(false)
+    setResumeOffer(null)
+    onOpenWork(summary.base, snap)
+  }
+  const toggleVersions = () => {
+    if (!showVersions) {
+      try { setOtherWorks(listOtherWorks(localStorage, base)) } catch { setOtherWorks([]) }
+    }
+    setShowVersions(!showVersions)
+  }
   const handleLoadVersion = (snapshot) => {
     if (!window.confirm(`Charger "${snapshot.name}" dans l'éditeur ?\n\nLes modifications non sauvegardées seront perdues.`)) {
       return
@@ -295,18 +382,20 @@ function DraftManager({
   const confirmRename = (id) => {
     const trimmed = renameValue.trim()
     if (!trimmed) { setRenamingId(null); return }
-    const next = versions.map(v => v.id === id ? { ...v, name: trimmed } : v)
-    setVersions(next)
-    try { localStorage.setItem(versionsKey, JSON.stringify(next)) } catch (err) { console.error(err) }
+    // Relire le stockage d'abord : un autre onglet a pu ajouter une version entre-temps.
+    try {
+      setVersions(updateVersions(localStorage, draftKeys(base), list => list.map(v => v.id === id ? { ...v, name: trimmed } : v)))
+    } catch (err) { console.error(err) }
     setRenamingId(null)
   }
   const handleDeleteVersion = (v) => {
     if (!window.confirm(`Supprimer définitivement la version "${v.name}" ?\n\nCette action est irréversible (mais n'affecte que ton brouillon local — rien de publié n'est touché).`)) {
       return
     }
-    const next = versions.filter(x => x.id !== v.id)
-    setVersions(next)
-    try { localStorage.setItem(versionsKey, JSON.stringify(next)) } catch (err) { console.error(err) }
+    // Relire le stockage d'abord : un autre onglet a pu ajouter une version entre-temps.
+    try {
+      setVersions(updateVersions(localStorage, draftKeys(base), list => list.filter(x => x.id !== v.id)))
+    } catch (err) { console.error(err) }
   }
   // Libère de l'espace en supprimant les brouillons/versions des AUTRES
   // histoires (jamais celle en cours d'édition) — corrige le
@@ -348,7 +437,7 @@ function DraftManager({
       return
     }
     if (onRestore) onRestore(draftInfo)
-    dropAside(localStorage, draftKeys(snapshotDataRef.current.slug))
+    dropAside(localStorage, draftKeys(snapshotDataRef.current.base))
     holdRef.current = false
     setShowDraftBanner(false)
     setDraftInfo(null)
@@ -356,7 +445,7 @@ function DraftManager({
   // « Ignorer » ne supprime rien : le brouillon devient une version nommée.
   const handleIgnoreDraft = () => {
     if (!draftInfo) return
-    const keys = draftKeys(snapshotDataRef.current.slug)
+    const keys = draftKeys(snapshotDataRef.current.base)
     const res = archiveAsVersion(localStorage, keys, draftInfo)
     if (!res.ok) {
       alert(
@@ -458,7 +547,7 @@ function DraftManager({
             }}
           >🧹</button>
           <div style={{ position: 'relative' }} ref={versionsRef}>
-            <button onClick={() => setShowVersions(!showVersions)} style={{
+            <button onClick={toggleVersions} style={{
               padding: '0.25rem 0.75rem', backgroundColor: 'var(--color-bg)',
               color: 'var(--color-text)', border: '1px solid var(--color-border)',
               borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
@@ -477,7 +566,7 @@ function DraftManager({
                   padding: '0.5rem 0.75rem', borderBottom: '1px solid var(--color-border)',
                   fontWeight: 'bold', fontSize: '0.875rem'
                 }}>
-                  Versions locales ({versions.length})
+                  Versions de cette histoire ({versions.length})
                 </div>
                 {versions.length > 15 && (
                   <div style={{
@@ -535,11 +624,97 @@ function DraftManager({
                     </div>
                   </div>
                 ))}
+                {/* Étape 4 : les autres travaux de ce navigateur, repliés par défaut. */}
+                {onOpenWork && (
+                  <div style={{ borderTop: '2px solid var(--color-border)' }}>
+                    <button
+                      onClick={() => setShowOtherWorks(!showOtherWorks)}
+                      aria-expanded={showOtherWorks}
+                      style={{
+                        width: '100%', display: 'flex', alignItems: 'center', gap: '0.5rem',
+                        padding: '0.6rem 0.75rem', background: 'var(--color-bg-secondary)', border: 'none',
+                        cursor: 'pointer', fontSize: '0.8125rem', fontWeight: 600, color: 'var(--color-text)', textAlign: 'left'
+                      }}
+                    >
+                      <span style={{ flex: 1 }}>Autres travaux dans ce navigateur</span>
+                      <span style={{
+                        minWidth: '1.4rem', padding: '0 0.4rem', borderRadius: '999px', textAlign: 'center',
+                        backgroundColor: 'var(--color-bg)', border: '1px solid var(--color-border)',
+                        fontSize: '0.72rem', fontWeight: 500, color: 'var(--color-text-secondary)'
+                      }}>{otherWorks.length}</span>
+                      <span aria-hidden="true" style={{ color: 'var(--color-text-secondary)' }}>{showOtherWorks ? '▲' : '▾'}</span>
+                    </button>
+                    {showOtherWorks && otherWorks.length === 0 && (
+                      <div style={{ padding: '0.75rem', fontSize: '0.8125rem', color: 'var(--color-text-secondary)', textAlign: 'center' }}>
+                        Aucun autre travail enregistré ici.
+                      </div>
+                    )}
+                    {showOtherWorks && otherWorks.map((w) => (
+                      <div key={w.base} data-other-work={w.base} style={{
+                        display: 'flex', alignItems: 'center', gap: '0.75rem',
+                        padding: '0.55rem 0.75rem', borderTop: '1px solid var(--color-border)', fontSize: '0.8125rem'
+                      }}>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                            title={w.title || 'Sans titre'}>
+                            {w.title || 'Sans titre'}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginTop: '0.1rem' }}>
+                            {w.lastAt ? `modifié le ${formatDay(w.lastAt)}` : 'date inconnue'}
+                            {w.versionsCount > 0 && ` · ${w.versionsCount} version${w.versionsCount > 1 ? 's' : ''}`}
+                            {w.aside && ' · brouillon en attente'}
+                          </div>
+                        </div>
+                        <button onClick={() => openWork(w)} style={{
+                          padding: '0.3rem 0.7rem', fontSize: '0.75rem', flexShrink: 0,
+                          backgroundColor: 'var(--color-primary)', color: 'white',
+                          border: 'none', borderRadius: '4px', cursor: 'pointer'
+                        }}>Ouvrir</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
         </div>
       </div>
+      {/* Étape 4 : reprendre le dernier travail (à l'ouverture de l'admin seulement). */}
+      {showResume && (
+        <div data-resume-offer style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1rem', flexWrap: 'wrap',
+          padding: '0.6rem 1rem', backgroundColor: 'rgba(74,91,212,0.07)',
+          borderBottom: '1px solid var(--color-border)', fontSize: '0.875rem'
+        }}>
+          <span style={{ color: 'var(--color-text)' }}>
+            Reprendre ton dernier travail <strong>« {resumeOffer.title || 'Sans titre'} »</strong>
+            <span style={{ color: 'var(--color-text-secondary)' }}>{resumeOffer.lastAt ? ` (modifié le ${formatDay(resumeOffer.lastAt)})` : ''}</span> ?
+          </span>
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            <button onClick={() => openWork(resumeOffer)} style={{
+              padding: '0.35rem 0.9rem', backgroundColor: 'var(--color-primary)', color: 'white',
+              border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
+            }}>Reprendre</button>
+            <button onClick={() => setResumeOffer(null)} title="Rien n'est perdu : il reste dans Versions › Autres travaux" style={{
+              padding: '0.35rem 0.9rem', backgroundColor: 'var(--color-bg)', color: 'var(--color-text)',
+              border: '1px solid var(--color-border)', borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
+            }}>Plus tard</button>
+          </div>
+        </div>
+      )}
+      {/* Étape 4 : l'admin est ouvert dans un autre onglet. */}
+      {otherTabs !== 'none' && (
+        <div role="status" data-other-tab={otherTabs} style={{
+          padding: '0.6rem 1rem', fontSize: '0.875rem',
+          backgroundColor: otherTabs === 'same' ? '#fdecee' : '#fff4e0',
+          color: otherTabs === 'same' ? '#8c1d28' : '#6b4100',
+          borderBottom: `1px solid ${otherTabs === 'same' ? '#e3a5ab' : '#f0d3a0'}`
+        }}>
+          {otherTabs === 'same'
+            ? <><strong>Cette histoire est aussi ouverte dans un autre onglet de l'admin.</strong> Modifie-la dans un seul onglet : sinon l'un peut effacer le travail de l'autre.</>
+            : <><strong>L'admin est aussi ouvert dans un autre onglet.</strong> Les deux partagent les mêmes brouillons : travaille dans un seul à la fois.</>}
+        </div>
+      )}
       {/* Étape 3 : bandeau rouge tant qu'une sauvegarde n'a pas réussi. */}
       {saveStatus.tone === 'error' && (
         <div role="alert" data-save-alert style={{
