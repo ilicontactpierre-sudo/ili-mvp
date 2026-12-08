@@ -137,3 +137,67 @@ export function settlePendingDraft(storage, keys, current) {
 export function dropAside(storage, keys) {
   try { storage.removeItem(keys.aside) } catch { /* rien */ }
 }
+
+// ── Voyant de sauvegarde (lot sérénité, étape 3) ─────────────────────────────
+// Quatre états, du plus grave au plus calme :
+//   error   (rouge)  : la dernière écriture a échoué, ou la sauvegarde est suspendue ;
+//   pending (orange) : modifié depuis la dernière sauvegarde, qui viendra au plus 30 s après ;
+//   saved   (vert)   : sauvegardé, « il y a … » avance chaque seconde ;
+//   idle    (gris)   : rien de modifié depuis l'ouverture.
+
+export function formatClock(date) {
+  const d = new Date(date)
+  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`
+}
+
+export function formatAgo(date, now) {
+  const diff = Math.max(0, Math.floor((now - new Date(date).getTime()) / 1000))
+  if (diff < 60) return `il y a ${diff} s`
+  if (diff < 3600) return `il y a ${Math.floor(diff / 60)} min`
+  return `il y a ${Math.floor(diff / 3600)} h ${String(Math.floor((diff % 3600) / 60)).padStart(2, '0')}`
+}
+
+// error : null | { kind: 'quota' | 'write' | 'hold', since }
+export function computeSaveStatus({ error = null, dirtySince = null, dueAt = null, lastSavedAt = null, now, openedFromPublished = false }) {
+  if (error) {
+    const since = error.since ?? now
+    if (error.kind === 'hold') {
+      return {
+        tone: 'error',
+        text: 'Sauvegarde suspendue : stockage plein',
+        detail: "Un ancien brouillon n'a pas pu être mis à l'abri : rien n'est sauvegardé pour ne pas l'écraser.",
+        hint: 'Télécharge une copie maintenant, puis libère de la place. Ne ferme pas cet onglet avant.',
+      }
+    }
+    return {
+      tone: 'error',
+      text: error.kind === 'quota' ? 'Sauvegarde impossible : stockage plein' : 'Sauvegarde impossible',
+      detail: `Tes modifications depuis ${formatClock(since)} ne sont enregistrées nulle part.`,
+      hint: 'Télécharge une copie maintenant, puis libère de la place. Ne ferme pas cet onglet avant.',
+    }
+  }
+  if (dirtySince) {
+    const left = dueAt == null ? null : Math.ceil((dueAt - now) / 1000)
+    return {
+      tone: 'pending',
+      text: left != null && left > 0
+        ? `Modifié · sauvegarde automatique dans ${left} s`
+        : 'Modifié · sauvegarde automatique en cours',
+    }
+  }
+  if (lastSavedAt) return { tone: 'saved', text: `Sauvegardé ${formatAgo(lastSavedAt, now)}` }
+  return { tone: 'idle', text: openedFromPublished ? 'Identique à la version publiée' : "Rien de modifié depuis l'ouverture" }
+}
+
+export const STATUS_COLORS = {
+  error:   { dot: '#dc3545', text: '#b02a37' },
+  pending: { dot: '#e69500', text: '#8a5300' },
+  saved:   { dot: '#28a745', text: '#1e6b34' },
+  idle:    { dot: '#9a9aa6', text: '#555555' },
+}
+
+export function copyFileName(slug, now) {
+  const d = new Date(now)
+  const p = (n) => String(n).padStart(2, '0')
+  return `ili-${slug || 'sans-titre'}-copie-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}.json`
+}

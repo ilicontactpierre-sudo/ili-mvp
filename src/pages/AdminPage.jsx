@@ -962,6 +962,8 @@ function AdminPage() {
   const [storyGenre, setStoryGenre] = useState('')
   const [storyDescription, setStoryDescription] = useState('')
   const [storyText, setStoryText] = useState('')
+  // Voyant de sauvegarde (lot sérénité) : l'histoire affichée vient-elle de la liste publiée ?
+  const [openedFromPublished, setOpenedFromPublished] = useState(false)
   const [granularity, setGranularity] = useState(5)
   const [isCutting, setIsCutting] = useState(false)
   const [segments, setSegments] = useState([])
@@ -1530,6 +1532,7 @@ function AdminPage() {
 
   // Restaurer un snapshot (depuis DraftManager ou StoryLoader)
   const handleRestoreSnapshot = (snapshot) => {
+    setOpenedFromPublished(false)
     console.log('[restore] snapshot reçu :', JSON.stringify(snapshot, null, 2))
     // On repart d'un historique propre : sinon un Ctrl+Z après restauration
     // pouvait ramener des segments d'une histoire précédemment en cours d'édition.
@@ -1577,6 +1580,7 @@ function AdminPage() {
 
   // Charger une histoire depuis StoryLoader
   const handleLoadStory = (storyData) => {
+    setOpenedFromPublished(true)
     // Idem : un historique d'une autre histoire ne doit jamais survivre au chargement.
     setHistory([])
     setHistoryIndex(-1)
@@ -1937,6 +1941,7 @@ function AdminPage() {
 
   // Réinitialiser pour une nouvelle histoire
   const handleNewStory = () => {
+    setOpenedFromPublished(false)
     setStoryTitle('')
     setStoryAuthor('')
     setStorySlug('')
@@ -2252,6 +2257,7 @@ function AdminPage() {
         parts={isSerial ? parts : []}
         masterVolume={storyMasterVolume}
         pastedText={storyText}
+        openedFromPublished={openedFromPublished}
         onRestore={handleRestoreSnapshot}
         isSplitView={isSplitView}
         onToggleSplit={() => setIsSplitView(v => !v)}

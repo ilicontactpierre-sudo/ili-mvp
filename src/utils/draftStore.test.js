@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import {
   draftKeys, hasContent, contentSignature, sameContent, asideVersionName,
   archiveAsVersion, settlePendingDraft, dropAside,
+  formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -195,7 +196,7 @@ describe('branchements (gardes)', () => {
     const eff = dm.slice(dm.indexOf('// Sauvegarde auto au plus 30 s'), dm.indexOf('useEffect(() => {\n    function handleBeforeUnload'))
     expect(eff).toContain('if (autoSaveTimerRef.current) return')
     expect(eff).toContain('autoSaveTimerRef.current = null')
-    expect(eff).toContain('}, 30000)')
+    expect(eff).toContain('autoSaveTimerRef.current = setTimeout(tick, 30000)')
     expect(eff).not.toContain('clearTimeout')
     for (const dep of ['masterVolume', 'pastedText', 'description', 'mood', 'genre', 'bookUrl']) expect(eff).toContain(dep)
   })
@@ -210,5 +211,102 @@ describe('branchements (gardes)', () => {
     expect(admin).toContain('masterVolume={storyMasterVolume}')
     expect(admin).toContain('pastedText={storyText}')
     expect(admin).toContain("if (typeof snapshot.pastedText === 'string') setStoryText(snapshot.pastedText)")
+  })
+})
+
+// ── Étape 3 : voyant de sauvegarde ───────────────────────────────────────────
+describe('voyant : formats', () => {
+  it('heure et « il y a »', () => {
+    expect(formatClock(new Date(2026, 11, 8, 14, 5))).toBe('14 h 05')
+    const t0 = new Date(2026, 11, 8, 10, 0, 0).getTime()
+    expect(formatAgo(t0, t0)).toBe('il y a 0 s')
+    expect(formatAgo(t0, t0 + 12_000)).toBe('il y a 12 s')
+    expect(formatAgo(t0, t0 + 59_999)).toBe('il y a 59 s')
+    expect(formatAgo(t0, t0 + 60_000)).toBe('il y a 1 min')
+    expect(formatAgo(t0, t0 + 3_599_000)).toBe('il y a 59 min')
+    expect(formatAgo(t0, t0 + 3_600_000 + 5 * 60_000)).toBe('il y a 1 h 05')
+    expect(formatAgo(t0 + 5000, t0)).toBe('il y a 0 s')
+  })
+  it('nom du fichier de copie', () => {
+    expect(copyFileName('test-brooklyn', new Date(2026, 11, 8, 9, 7))).toBe('ili-test-brooklyn-copie-2026-12-08-09h07.json')
+    expect(copyFileName('', new Date(2026, 0, 2, 23, 59))).toBe('ili-sans-titre-copie-2026-01-02-23h59.json')
+  })
+})
+
+describe('voyant : quatre états', () => {
+  const now = new Date(2026, 11, 8, 14, 40, 0).getTime()
+  it('gris : rien de modifié (libellé selon l’origine)', () => {
+    expect(computeSaveStatus({ now })).toEqual({ tone: 'idle', text: "Rien de modifié depuis l'ouverture" })
+    expect(computeSaveStatus({ now, openedFromPublished: true })).toEqual({ tone: 'idle', text: 'Identique à la version publiée' })
+  })
+  it('vert : « il y a » calculé à l’instant donné', () => {
+    expect(computeSaveStatus({ now, lastSavedAt: new Date(now - 12_000) })).toEqual({ tone: 'saved', text: 'Sauvegardé il y a 12 s' })
+  })
+  it('orange : compte à rebours, puis « en cours » ; prime sur le vert', () => {
+    const base = { now, lastSavedAt: new Date(now - 60_000), dirtySince: new Date(now - 12_000) }
+    expect(computeSaveStatus({ ...base, dueAt: now + 18_000 })).toEqual({ tone: 'pending', text: 'Modifié · sauvegarde automatique dans 18 s' })
+    expect(computeSaveStatus({ ...base, dueAt: now + 17_200 }).text).toBe('Modifié · sauvegarde automatique dans 18 s')
+    expect(computeSaveStatus({ ...base, dueAt: now }).text).toBe('Modifié · sauvegarde automatique en cours')
+    expect(computeSaveStatus({ ...base, dueAt: null }).text).toBe('Modifié · sauvegarde automatique en cours')
+  })
+  it('rouge : prime sur tout, dit depuis quand', () => {
+    const st = computeSaveStatus({
+      now, lastSavedAt: new Date(now - 600_000), dirtySince: new Date(now - 5000), dueAt: now + 9000,
+      error: { kind: 'quota', since: new Date(2026, 11, 8, 14, 32) },
+    })
+    expect(st.tone).toBe('error')
+    expect(st.text).toBe('Sauvegarde impossible : stockage plein')
+    expect(st.detail).toBe('Tes modifications depuis 14 h 32 ne sont enregistrées nulle part.')
+    expect(st.hint).toMatch(/Télécharge une copie/)
+    expect(computeSaveStatus({ now, error: { kind: 'write', since: now } }).text).toBe('Sauvegarde impossible')
+    expect(computeSaveStatus({ now, error: { kind: 'write' } }).detail).toBe('Tes modifications depuis 14 h 40 ne sont enregistrées nulle part.')
+    const hold = computeSaveStatus({ now, error: { kind: 'hold', since: now } })
+    expect(hold.text).toBe('Sauvegarde suspendue : stockage plein')
+    expect(hold.detail).toMatch(/ancien brouillon/)
+  })
+  it('chaque état a ses couleurs', () => {
+    for (const t of ['error', 'pending', 'saved', 'idle']) expect(STATUS_COLORS[t]).toEqual({ dot: expect.any(String), text: expect.any(String) })
+  })
+})
+
+describe('branchements du voyant (gardes)', () => {
+  const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+  const admin = readFileSync(new URL('../pages/AdminPage.jsx', import.meta.url), 'utf8')
+  it('le voyant vient de computeSaveStatus, recalculé chaque seconde', () => {
+    expect(dm).toContain('setInterval(refreshStatus, 1000)')
+    expect(dm).toContain('{saveFeedback || saveStatus.text}')
+    expect(dm).not.toContain("'Non sauvegardé'")
+    expect(dm).not.toContain('lastSavedAt ?')
+  })
+  it('écriture du brouillon : réussite → markSaved, échec → markFailed', () => {
+    const save = dm.slice(dm.indexOf('const saveAutoDraft = useCallback'), dm.indexOf('// Créer une nouvelle version NOMMÉE'))
+    expect(save.indexOf('localStorage.setItem(dKey')).toBeLessThan(save.indexOf('markSaved()'))
+    expect(save).toContain("markFailed(isQuotaError(err) ? 'quota' : 'write')")
+    expect(save).toContain('return false')
+    const ver = dm.slice(dm.indexOf('const saveNewVersion = useCallback'), dm.indexOf('// Le brouillon trouvé est examiné'))
+    expect(ver).toContain('if (!holdRef.current) markSaved()')
+    expect(ver).toContain("markFailed(isQuotaError(err) ? 'quota' : 'write')")
+  })
+  it('une sauvegarde ratée est retentée 30 s plus tard', () => {
+    const eff = dm.slice(dm.indexOf('// Une écriture ratée est retentée'), dm.indexOf('useEffect(() => {\n    function handleBeforeUnload'))
+    expect(eff).toContain('if (!saveAutoDraft()) {')
+    expect(eff).toContain('autoSaveTimerRef.current = setTimeout(tick, 30000)')
+    expect(eff).toContain('if (settledRef.current && !dirtySinceRef.current) dirtySinceRef.current = new Date()')
+  })
+  it('bandeau rouge : copie à télécharger et place à libérer, puis nouvel essai', () => {
+    const ban = dm.slice(dm.indexOf("{saveStatus.tone === 'error' && ("))
+    expect(ban).toContain('onClick={handleDownloadCopy}')
+    expect(ban).toContain('onClick={handleFreeSpace}')
+    const free = dm.slice(dm.indexOf('const handleFreeSpace'), dm.indexOf('const handleLoadVersion'))
+    expect(free).toContain('if (!handleCleanupOtherStories()) return')
+    expect(free).toContain('saveAutoDraft()')
+    const clean = dm.slice(dm.indexOf('const handleCleanupOtherStories'), dm.indexOf('const handleRestoreDraft'))
+    expect(clean).toContain('return true')
+  })
+  it('l’admin dit si l’histoire vient de la liste publiée', () => {
+    expect(admin).toContain('openedFromPublished={openedFromPublished}')
+    for (const h of ['const handleLoadStory = (storyData) => {\n    setOpenedFromPublished(true)',
+                     'const handleNewStory = () => {\n    setOpenedFromPublished(false)',
+                     'const handleRestoreSnapshot = (snapshot) => {\n    setOpenedFromPublished(false)']) expect(admin).toContain(h)
   })
 })

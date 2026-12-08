@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError } from '../../utils/draftStore.js'
+import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS, copyFileName } from '../../utils/draftStore.js'
 function DraftManager({
   title,
   author,
@@ -16,12 +16,19 @@ function DraftManager({
   parts = [],
   masterVolume = 1,
   pastedText = '',
+  openedFromPublished = false,
   onRestore,
   onOpenPreview,
   isSplitView = false,
   onToggleSplit,
 }) {
-  const [lastSavedAt, setLastSavedAt] = useState(null)
+  // Voyant (étape 3) : l'état vit dans des refs, et `saveStatus` est recalculé chaque
+  // seconde par une horloge et juste après chaque sauvegarde (refreshStatus).
+  const lastSavedRef = useRef(null)
+  const dirtySinceRef = useRef(null)
+  const saveErrorRef = useRef(null)
+  const autoSaveDueRef = useRef(null)
+  const [saveStatus, setSaveStatus] = useState(() => computeSaveStatus({ now: 0, openedFromPublished }))
   const [showVersions, setShowVersions] = useState(false)
   const [versions, setVersions] = useState([])
   const [showDraftBanner, setShowDraftBanner] = useState(false)
@@ -34,7 +41,8 @@ function DraftManager({
   const snapshotDataRef = useRef({})
   snapshotDataRef.current = {
     title, author, slug, bookUrl, mood, genre, description,
-    segments, soundTracks, vfxTracks, seuil, isSerial, parts, masterVolume, pastedText
+    segments, soundTracks, vfxTracks, seuil, isSerial, parts, masterVolume, pastedText,
+    openedFromPublished,
   }
   // Lot sérénité (08/12/2026) : un brouillon trouvé à l'ouverture n'est jamais écrasé
   // avant « Restaurer » ou « Ignorer » (voir utils/draftStore.js). settledRef : le
@@ -103,32 +111,66 @@ function DraftManager({
     }
   }, [])
   // Examine le brouillon trouvé pour cette histoire, une fois le contenu affiché stable.
+  const refreshStatus = useCallback(() => {
+    setSaveStatus(computeSaveStatus({
+      error: saveErrorRef.current,
+      dirtySince: dirtySinceRef.current,
+      dueAt: autoSaveDueRef.current,
+      lastSavedAt: lastSavedRef.current,
+      now: Date.now(),
+      openedFromPublished: Boolean(snapshotDataRef.current.openedFromPublished),
+    }))
+  }, [])
+  useEffect(() => {
+    const id = setInterval(refreshStatus, 1000)
+    return () => clearInterval(id)
+  }, [refreshStatus])
+  // Une écriture du brouillon a réussi, ou a échoué : le voyant suit.
+  const markSaved = useCallback(() => {
+    lastSavedRef.current = new Date()
+    dirtySinceRef.current = null
+    saveErrorRef.current = null
+    refreshStatus()
+  }, [refreshStatus])
+  const markFailed = useCallback((kind) => {
+    saveErrorRef.current = saveErrorRef.current || { kind, since: dirtySinceRef.current || new Date() }
+    refreshStatus()
+  }, [refreshStatus])
   const settleDraft = useCallback(() => {
     if (settleTimerRef.current) { clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
     const current = createSnapshot({ withPasted: true })
     const res = settlePendingDraft(localStorage, draftKeys(current.slug), current)
     settledRef.current = true
     holdRef.current = res.hold
+    // Histoire (ou slug) changée : aucune sauvegarde encore sous ce nom. Un travail déjà
+    // modifié et pas encore sauvegardé reste « modifié » (ex. : on tape le titre).
+    lastSavedRef.current = null
+    saveErrorRef.current = res.hold ? { kind: 'hold', since: new Date() } : null
+    refreshStatus()
     if (res.versions) setVersions(res.versions)
     if (res.error) console.error('Brouillon de secours : impossible de le mettre de côté (' + res.error + ') — sauvegarde auto suspendue')
     setDraftInfo(res.pending)
     setShowDraftBanner(Boolean(res.pending))
-  }, [createSnapshot])
+  }, [createSnapshot, refreshStatus])
   // Brouillon de secours — silencieux, écrasé à chaque fois. Si le quota est
   // dépassé, on échoue proprement sans casser l'app (juste un log console) :
   // ce n'est qu'un filet de sécurité, pas une action demandée par l'utilisateur.
+  // Renvoie true si le brouillon est écrit, false sinon (le voyant passe au rouge).
   const saveAutoDraft = useCallback(() => {
     if (!settledRef.current) settleDraft()
-    if (holdRef.current) return
+    if (holdRef.current) return false
     const snapshot = createSnapshot({ withPasted: true })
     const dKey = draftKeys(snapshot.slug).draft
     try {
       localStorage.setItem(dKey, JSON.stringify(snapshot))
-      setLastSavedAt(new Date())
+      markSaved()
+      return true
     } catch (err) {
       console.error('Erreur auto-save (non bloquant) :', err)
+      markFailed(isQuotaError(err) ? 'quota' : 'write')
+      return false
     }
-  }, [createSnapshot, settleDraft])
+  }, [createSnapshot, settleDraft, markSaved, markFailed])
   // Créer une nouvelle version NOMMÉE. Renvoie l'entrée créée, ou la chaîne
   // 'quota_exceeded' si le stockage local est plein, ou null pour toute
   // autre erreur — handleManualSave adapte son message selon le cas.
@@ -147,13 +189,14 @@ function DraftManager({
       localStorage.setItem(vKey, JSON.stringify(next))
       if (!holdRef.current) localStorage.setItem(dKey, JSON.stringify({ ...snapshot, pastedText: snapshotDataRef.current.pastedText || '' }))
       setVersions(next)
-      setLastSavedAt(new Date())
+      if (!holdRef.current) markSaved()
       return entry
     } catch (err) {
       console.error('Erreur sauvegarde version:', err)
+      markFailed(isQuotaError(err) ? 'quota' : 'write')
       return isQuotaError(err) ? 'quota_exceeded' : null
     }
-  }, [createSnapshot, settleDraft])
+  }, [createSnapshot, settleDraft, markSaved, markFailed])
   // Le brouillon trouvé est examiné 1 s après le dernier changement affiché (le temps
   // que l'histoire chargée soit entièrement en place).
   useEffect(() => {
@@ -163,24 +206,48 @@ function DraftManager({
   }, [draftKey, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
   // Sauvegarde auto au plus 30 s après la PREMIÈRE modification non sauvegardée,
   // même si les modifications continuent (avant : 30 s après la dernière).
+  // Une écriture ratée est retentée 30 s plus tard, même sans nouvelle modification.
   useEffect(() => {
+    if (settledRef.current && !dirtySinceRef.current) dirtySinceRef.current = new Date()
     if (autoSaveTimerRef.current) return
-    autoSaveTimerRef.current = setTimeout(() => {
+    const tick = () => {
       autoSaveTimerRef.current = null
-      saveAutoDraft()
-    }, 30000)
+      autoSaveDueRef.current = null
+      if (!saveAutoDraft()) {
+        autoSaveTimerRef.current = setTimeout(tick, 30000)
+        autoSaveDueRef.current = Date.now() + 30000
+      }
+    }
+    autoSaveTimerRef.current = setTimeout(tick, 30000)
+    autoSaveDueRef.current = Date.now() + 30000
   }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft])
   useEffect(() => {
     function handleBeforeUnload() { saveAutoDraft() }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [saveAutoDraft])
-  const formatTimeAgo = (date) => {
-    if (!date) return ''
-    const diff = Math.floor((new Date() - date) / 1000)
-    if (diff < 60) return `il y a ${diff}s`
-    if (diff < 3600) return `il y a ${Math.floor(diff / 60)} min`
-    return `il y a ${Math.floor(diff / 3600)}h ${Math.floor((diff % 3600) / 60)}min`
+  // Copie de secours : un fichier .json enregistré sur l'ordinateur, sans réseau.
+  const handleDownloadCopy = () => {
+    try {
+      const snapshot = { ...createSnapshot({ withPasted: true }), savedAt: new Date().toISOString() }
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = copyFileName(snapshot.slug, Date.now())
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 10000)
+    } catch (err) {
+      alert('Téléchargement impossible : ' + err.message)
+    }
+  }
+  // « Libérer de la place » : le nettoyage existant, puis une sauvegarde aussitôt.
+  const handleFreeSpace = () => {
+    if (!handleCleanupOtherStories()) return
+    if (holdRef.current) settledRef.current = false   // réexaminer le brouillon en attente
+    saveAutoDraft()
   }
   const handleManualSave = () => {
     const result = saveNewVersion()
@@ -258,9 +325,11 @@ function DraftManager({
       )) return
       keysToRemove.forEach(k => localStorage.removeItem(k))
       alert(`${keysToRemove.length} entrée(s) supprimée(s) (~${approxKB} Ko libérés). Tu peux réessayer de sauvegarder.`)
+      return true
     } catch (err) {
       alert('Erreur lors du nettoyage : ' + err.message)
     }
+    return false
   }
   const handleRestoreDraft = () => {
     if (!draftInfo) return
@@ -339,8 +408,10 @@ function DraftManager({
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: 'var(--color-text-secondary)' }}>
-            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: lastSavedAt ? '#28a745' : '#dc3545' }} />
-            {saveFeedback || (lastSavedAt ? `Sauvegardé ${formatTimeAgo(lastSavedAt)}` : 'Non sauvegardé')}
+            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: STATUS_COLORS[saveStatus.tone].dot }} />
+            <span data-save-status={saveStatus.tone} style={{ color: STATUS_COLORS[saveStatus.tone].text, fontWeight: saveStatus.tone === 'error' ? 600 : 400 }}>
+              {saveFeedback || saveStatus.text}
+            </span>
           </div>
           {onToggleSplit && (
             <button onClick={onToggleSplit} title={isSplitView ? "Fermer l'aperçu latéral" : "Ouvrir l'aperçu latéral"} style={{
@@ -458,6 +529,29 @@ function DraftManager({
           </div>
         </div>
       </div>
+      {/* Étape 3 : bandeau rouge tant qu'une sauvegarde n'a pas réussi. */}
+      {saveStatus.tone === 'error' && (
+        <div role="alert" data-save-alert style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '1.5rem',
+          flexWrap: 'wrap', padding: '0.75rem 1rem', backgroundColor: '#fdecee',
+          borderBottom: '1px solid #e3a5ab', fontSize: '0.875rem'
+        }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+            <strong style={{ color: '#8c1d28' }}>{saveStatus.detail}</strong>
+            <span style={{ color: '#5c2a30' }}>{saveStatus.hint}</span>
+          </div>
+          <div style={{ display: 'flex', gap: '0.6rem', flexShrink: 0 }}>
+            <button onClick={handleDownloadCopy} style={{
+              padding: '0.5rem 0.9rem', backgroundColor: '#b02a37', color: '#fff',
+              border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: 600, fontSize: '0.875rem'
+            }}>⬇ Télécharger une copie</button>
+            <button onClick={handleFreeSpace} style={{
+              padding: '0.5rem 0.9rem', backgroundColor: '#fff', color: '#8c1d28',
+              border: '1px solid #e3a5ab', borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
+            }}>🧹 Libérer de la place</button>
+          </div>
+        </div>
+      )}
     </>
   )
 }
