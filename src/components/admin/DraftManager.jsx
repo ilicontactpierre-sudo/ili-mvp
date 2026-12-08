@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS, copyFileName } from '../../utils/draftStore.js'
+import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged } from '../../utils/draftStore.js'
 function DraftManager({
   title,
   author,
@@ -51,6 +51,9 @@ function DraftManager({
   const settledRef = useRef(false)
   const holdRef = useRef(true)
   const settleTimerRef = useRef(null)
+  // Dernier contenu vu par chaque effet (voir depsChanged : un simple défilement n'est pas une modification).
+  const settleDepsRef = useRef(null)
+  const saveDepsRef = useRef(null)
   const { draft: draftKey, history: versionsKey } = draftKeys(slug)
   useEffect(() => {
     settledRef.current = false
@@ -200,6 +203,10 @@ function DraftManager({
   // Le brouillon trouvé est examiné 1 s après le dernier changement affiché (le temps
   // que l'histoire chargée soit entièrement en place).
   useEffect(() => {
+    const deps = [draftKey, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
+    const changed = depsChanged(settleDepsRef.current, deps)
+    settleDepsRef.current = deps
+    if (!changed) return
     if (settledRef.current) return
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
     settleTimerRef.current = setTimeout(settleDraft, 1000)
@@ -208,6 +215,10 @@ function DraftManager({
   // même si les modifications continuent (avant : 30 s après la dernière).
   // Une écriture ratée est retentée 30 s plus tard, même sans nouvelle modification.
   useEffect(() => {
+    const deps = [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
+    const changed = depsChanged(saveDepsRef.current, deps)
+    saveDepsRef.current = deps
+    if (!changed) return
     if (settledRef.current && !dirtySinceRef.current) dirtySinceRef.current = new Date()
     if (autoSaveTimerRef.current) return
     const tick = () => {

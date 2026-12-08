@@ -201,3 +201,15 @@ export function copyFileName(slug, now) {
   const p = (n) => String(n).padStart(2, '0')
   return `ili-${slug || 'sans-titre'}-copie-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}h${p(d.getMinutes())}.json`
 }
+
+// Le contenu a-t-il vraiment changé entre deux affichages ? L'admin redessine la page à
+// chaque défilement et passe alors des listes vides toutes neuves (`[]`) : deux listes
+// vides comptent comme identiques. `prev` null = premier affichage = changé.
+export function depsChanged(prev, next) {
+  if (!prev || prev.length !== next.length) return true
+  return next.some((v, i) => {
+    const p = prev[i]
+    if (Object.is(p, v)) return false
+    return !(Array.isArray(p) && Array.isArray(v) && p.length === 0 && v.length === 0)
+  })
+}

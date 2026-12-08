@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import {
   draftKeys, hasContent, contentSignature, sameContent, asideVersionName,
   archiveAsVersion, settlePendingDraft, dropAside,
-  formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName,
+  formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -308,5 +308,33 @@ describe('branchements du voyant (gardes)', () => {
     for (const h of ['const handleLoadStory = (storyData) => {\n    setOpenedFromPublished(true)',
                      'const handleNewStory = () => {\n    setOpenedFromPublished(false)',
                      'const handleRestoreSnapshot = (snapshot) => {\n    setOpenedFromPublished(false)']) expect(admin).toContain(h)
+  })
+})
+
+// ── Défilement ≠ modification (correctif du 08/12, signalé par Pierre) ─────────
+describe('depsChanged', () => {
+  const segsA = [{ id: 's1' }]
+  it('premier affichage : changé', () => {
+    expect(depsChanged(null, [segsA])).toBe(true)
+  })
+  it('mêmes objets, ou listes vides neuves : pas changé', () => {
+    expect(depsChanged([segsA, [], 'Titre', 1], [segsA, [], 'Titre', 1])).toBe(false)
+  })
+  it('un vrai changement : changé', () => {
+    expect(depsChanged([segsA, []], [[{ id: 's1' }], []])).toBe(true)        // nouvelle liste (même non vide)
+    expect(depsChanged([segsA, []], [segsA, [{ id: 'p1' }]])).toBe(true)     // liste vide → remplie
+    expect(depsChanged([segsA, [{ id: 'p1' }]], [segsA, []])).toBe(true)     // liste remplie → vide
+    expect(depsChanged(['Titre'], ['Titre 2'])).toBe(true)
+    expect(depsChanged([1], [0.6])).toBe(true)
+    expect(depsChanged([false], [true])).toBe(true)
+    expect(depsChanged([[]], [{}])).toBe(true)
+    expect(depsChanged([1, 2], [1])).toBe(true)
+  })
+  it('DraftManager filtre les faux changements dans ses deux effets', () => {
+    const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+    expect(dm.match(/const changed = depsChanged\((settleDepsRef|saveDepsRef)\.current, deps\)/g)).toHaveLength(2)
+    expect(dm.match(/if \(!changed\) return/g)).toHaveLength(2)
+    const save = dm.slice(dm.indexOf('// Une écriture ratée est retentée'))
+    expect(save.indexOf('if (!changed) return')).toBeLessThan(save.indexOf('dirtySinceRef.current = new Date()'))
   })
 })
