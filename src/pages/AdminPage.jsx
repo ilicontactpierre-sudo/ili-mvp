@@ -1545,6 +1545,7 @@ function AdminPage() {
       setStorySlug(snapshot.slug || '')
       setStoryBookUrl(snapshot.bookUrl || '')
       setStoryMasterVolume(snapshot.masterVolume ?? 1.0)
+      if (typeof snapshot.pastedText === 'string') setStoryText(snapshot.pastedText)
       setStoryMood(snapshot.mood || '')
       setStoryGenre(snapshot.genre || '')
       setStoryDescription(snapshot.description || '')
@@ -2249,6 +2250,8 @@ function AdminPage() {
         seuil={isSerial ? [] : (storyExtraMeta.seuil ?? [])}
         isSerial={isSerial}
         parts={isSerial ? parts : []}
+        masterVolume={storyMasterVolume}
+        pastedText={storyText}
         onRestore={handleRestoreSnapshot}
         isSplitView={isSplitView}
         onToggleSplit={() => setIsSplitView(v => !v)}

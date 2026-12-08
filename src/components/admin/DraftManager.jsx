@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError } from '../../utils/draftStore.js'
 function DraftManager({
   title,
   author,
@@ -13,6 +14,8 @@ function DraftManager({
   seuil = [],
   isSerial = false,
   parts = [],
+  masterVolume = 1,
+  pastedText = '',
   onRestore,
   onOpenPreview,
   isSplitView = false,
@@ -31,11 +34,21 @@ function DraftManager({
   const snapshotDataRef = useRef({})
   snapshotDataRef.current = {
     title, author, slug, bookUrl, mood, genre, description,
-    segments, soundTracks, vfxTracks, seuil, isSerial, parts
+    segments, soundTracks, vfxTracks, seuil, isSerial, parts, masterVolume, pastedText
   }
-  const draftKey    = slug ? `ili_draft_${slug}`   : 'ili_draft_unsaved'
-  const versionsKey = slug ? `ili_history_${slug}` : 'ili_history_unsaved'
+  // Lot sérénité (08/12/2026) : un brouillon trouvé à l'ouverture n'est jamais écrasé
+  // avant « Restaurer » ou « Ignorer » (voir utils/draftStore.js). settledRef : le
+  // brouillon trouvé a été examiné ; holdRef : il n'a pas pu être mis à l'abri, donc on
+  // n'écrit plus le brouillon.
+  const settledRef = useRef(false)
+  const holdRef = useRef(true)
+  const settleTimerRef = useRef(null)
+  const { draft: draftKey, history: versionsKey } = draftKeys(slug)
   useEffect(() => {
+    settledRef.current = false
+    holdRef.current = true
+    setShowDraftBanner(false)
+    setDraftInfo(null)
     try {
       const savedVersions = localStorage.getItem(versionsKey)
       if (savedVersions) {
@@ -47,24 +60,16 @@ function DraftManager({
         }))
         setVersions(migrated)
       }
-      const raw = localStorage.getItem(draftKey)
-      if (raw) {
-        const draft = JSON.parse(raw)
-        const hasContent = draft.isSerial
-          ? Array.isArray(draft.parts) && draft.parts.some(p => (p.segments?.length ?? 0) > 0)
-          : (draft.segments?.length ?? 0) > 0
-        if (draft && draft.savedAt && hasContent) {
-          setDraftInfo(draft)
-          setShowDraftBanner(true)
-        }
-      }
     } catch (err) {
       console.error('Erreur chargement brouillon/versions:', err)
     }
-    return () => {
-      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
-    }
   }, [draftKey, versionsKey])
+  useEffect(() => () => {
+    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
+    autoSaveTimerRef.current = null
+    settleTimerRef.current = null
+  }, [])
   useEffect(() => {
     function handleClickOutside(event) {
       if (versionsRef.current && !versionsRef.current.contains(event.target)) {
@@ -76,9 +81,11 @@ function DraftManager({
       return () => document.removeEventListener('mousedown', handleClickOutside)
     }
   }, [showVersions])
-  const createSnapshot = useCallback(() => {
+  const createSnapshot = useCallback(({ withPasted = false } = {}) => {
     const d = snapshotDataRef.current
     return {
+      ...(withPasted ? { pastedText: d.pastedText || '' } : {}),
+      masterVolume: d.masterVolume ?? 1,
       savedAt: new Date().toISOString(),
       title:       d.title       || 'Sans titre',
       author:      d.author      || '',
@@ -95,27 +102,40 @@ function DraftManager({
       parts:       d.isSerial ? d.parts : [],
     }
   }, [])
-  const isQuotaError = (err) => err && (err.name === 'QuotaExceededError' || err.code === 22 || err.code === 1014)
+  // Examine le brouillon trouvé pour cette histoire, une fois le contenu affiché stable.
+  const settleDraft = useCallback(() => {
+    if (settleTimerRef.current) { clearTimeout(settleTimerRef.current); settleTimerRef.current = null }
+    const current = createSnapshot({ withPasted: true })
+    const res = settlePendingDraft(localStorage, draftKeys(current.slug), current)
+    settledRef.current = true
+    holdRef.current = res.hold
+    if (res.versions) setVersions(res.versions)
+    if (res.error) console.error('Brouillon de secours : impossible de le mettre de côté (' + res.error + ') — sauvegarde auto suspendue')
+    setDraftInfo(res.pending)
+    setShowDraftBanner(Boolean(res.pending))
+  }, [createSnapshot])
   // Brouillon de secours — silencieux, écrasé à chaque fois. Si le quota est
   // dépassé, on échoue proprement sans casser l'app (juste un log console) :
   // ce n'est qu'un filet de sécurité, pas une action demandée par l'utilisateur.
   const saveAutoDraft = useCallback(() => {
-    const snapshot = createSnapshot()
-    const dKey = snapshot.slug ? `ili_draft_${snapshot.slug}` : 'ili_draft_unsaved'
+    if (!settledRef.current) settleDraft()
+    if (holdRef.current) return
+    const snapshot = createSnapshot({ withPasted: true })
+    const dKey = draftKeys(snapshot.slug).draft
     try {
       localStorage.setItem(dKey, JSON.stringify(snapshot))
       setLastSavedAt(new Date())
     } catch (err) {
       console.error('Erreur auto-save (non bloquant) :', err)
     }
-  }, [createSnapshot])
+  }, [createSnapshot, settleDraft])
   // Créer une nouvelle version NOMMÉE. Renvoie l'entrée créée, ou la chaîne
   // 'quota_exceeded' si le stockage local est plein, ou null pour toute
   // autre erreur — handleManualSave adapte son message selon le cas.
   const saveNewVersion = useCallback(() => {
+    if (!settledRef.current) settleDraft()
     const snapshot = createSnapshot()
-    const vKey = snapshot.slug ? `ili_history_${snapshot.slug}` : 'ili_history_unsaved'
-    const dKey = snapshot.slug ? `ili_draft_${snapshot.slug}`   : 'ili_draft_unsaved'
+    const { history: vKey, draft: dKey } = draftKeys(snapshot.slug)
     try {
       const existing = JSON.parse(localStorage.getItem(vKey) || '[]')
       const entry = {
@@ -125,7 +145,7 @@ function DraftManager({
       }
       const next = [entry, ...existing]
       localStorage.setItem(vKey, JSON.stringify(next))
-      localStorage.setItem(dKey, JSON.stringify(snapshot))
+      if (!holdRef.current) localStorage.setItem(dKey, JSON.stringify({ ...snapshot, pastedText: snapshotDataRef.current.pastedText || '' }))
       setVersions(next)
       setLastSavedAt(new Date())
       return entry
@@ -133,14 +153,23 @@ function DraftManager({
       console.error('Erreur sauvegarde version:', err)
       return isQuotaError(err) ? 'quota_exceeded' : null
     }
-  }, [createSnapshot])
+  }, [createSnapshot, settleDraft])
+  // Le brouillon trouvé est examiné 1 s après le dernier changement affiché (le temps
+  // que l'histoire chargée soit entièrement en place).
   useEffect(() => {
-    if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
-    autoSaveTimerRef.current = setTimeout(() => { saveAutoDraft() }, 30000)
-    return () => {
-      if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current)
-    }
-  }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, saveAutoDraft])
+    if (settledRef.current) return
+    if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
+    settleTimerRef.current = setTimeout(settleDraft, 1000)
+  }, [draftKey, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
+  // Sauvegarde auto au plus 30 s après la PREMIÈRE modification non sauvegardée,
+  // même si les modifications continuent (avant : 30 s après la dernière).
+  useEffect(() => {
+    if (autoSaveTimerRef.current) return
+    autoSaveTimerRef.current = setTimeout(() => {
+      autoSaveTimerRef.current = null
+      saveAutoDraft()
+    }, 30000)
+  }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft])
   useEffect(() => {
     function handleBeforeUnload() { saveAutoDraft() }
     window.addEventListener('beforeunload', handleBeforeUnload)
@@ -239,12 +268,30 @@ function DraftManager({
       return
     }
     if (onRestore) onRestore(draftInfo)
+    dropAside(localStorage, draftKeys(snapshotDataRef.current.slug))
+    holdRef.current = false
     setShowDraftBanner(false)
     setDraftInfo(null)
   }
+  // « Ignorer » ne supprime rien : le brouillon devient une version nommée.
   const handleIgnoreDraft = () => {
+    if (!draftInfo) return
+    const keys = draftKeys(snapshotDataRef.current.slug)
+    const res = archiveAsVersion(localStorage, keys, draftInfo)
+    if (!res.ok) {
+      alert(
+        "Impossible de ranger ce brouillon dans les versions : le stockage local est plein.\n\n" +
+        "Il reste en attente, rien n'est perdu. Libère de la place (bouton 🧹 ou supprime de vieilles versions), puis réessaie."
+      )
+      return
+    }
+    setVersions(res.versions)
+    dropAside(localStorage, keys)
+    holdRef.current = false
     setShowDraftBanner(false)
     setDraftInfo(null)
+    setSaveFeedback('✓ Rangé dans les versions')
+    setTimeout(() => setSaveFeedback(''), 2500)
   }
   const getSegmentCount = (snapshot) => {
     if (snapshot.isSerial && Array.isArray(snapshot.parts)) {
@@ -270,7 +317,7 @@ function DraftManager({
             padding: '0.25rem 0.75rem', backgroundColor: 'var(--color-primary)',
             color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
           }}>Restaurer</button>
-          <button onClick={handleIgnoreDraft} style={{
+          <button onClick={handleIgnoreDraft} title="Le brouillon est rangé dans les versions : rien n'est supprimé" style={{
             padding: '0.25rem 0.75rem', backgroundColor: 'transparent',
             color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)',
             borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
