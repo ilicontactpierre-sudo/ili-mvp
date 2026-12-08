@@ -58,12 +58,7 @@ export function blendModeFor(isDark) {
   return isDark ? 'screen' : 'multiply'
 }
 
-// Cadre de contrôle : seulement avec `?vfx-debug` dans l'adresse (retiré à l'étape 8).
-export function isVfxDebug(search) {
-  try { return new URLSearchParams(search || '').has('vfx-debug') } catch { return false }
-}
-
-// Convertit un rectangle d'écran dans le repère d'un élément (cadre, calque arrière),
+// Convertit un rectangle d'écran dans le repère d'un élément (cadre des effets),
 // en tenant compte de sa réduction d'affichage.
 export function rectIn(el, rect) {
   if (!el || !rect) return null

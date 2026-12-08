@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { VFX_TYPES, VFX_COLORS } from './constants'
+import { VFX_TYPES, VFX_COLORS, VFX_CATEGORIES } from './constants'
 import hapticEngine, { HAPTIC_PATTERNS } from '../../engine/HapticEngine'
 
 const PRESET_FLASH_COLORS = [
@@ -238,8 +238,12 @@ function VfxBlockPanel({ vfxTrack, segments, onSave, onClose, onDelete, onRealTi
             }}
           >
             <option value="">— Aucun effet —</option>
-            {Object.entries(VFX_TYPES).map(([key, def]) => (
-              <option key={key} value={key}>{def.label}</option>
+            {VFX_CATEGORIES.map((cat) => (
+              <optgroup key={cat.key} label={cat.label}>
+                {Object.entries(VFX_TYPES).filter(([, def]) => def.category === cat.key).map(([key, def]) => (
+                  <option key={key} value={key}>{def.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>

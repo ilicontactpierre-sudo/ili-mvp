@@ -33,6 +33,7 @@
 
 import { readFileSync, statSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { VFX_TYPES } from '../src/components/admin/constants.js'
 
 // ── Valeurs connues (observées sur les fichiers de référence + doc du projet) ──
 // Ces listes ne sont volontairement PAS exhaustives à 100% : toute valeur hors
@@ -42,10 +43,9 @@ const KNOWN_GAMEMODE_TYPES = new Set(['sound_check', 'image', 'message_smart', '
 // Liste élargie le 09/09/2026 après un run réel sur l'ensemble des stories du
 // repo (voir Journal de décisions) : les 2 fichiers de référence initiaux
 // (typewriter, fog) sous-représentaient largement les types réellement utilisés.
-const KNOWN_VFX_TYPES = new Set([
-  'typewriter', 'fog', 'rain', 'snow', 'underwater', 'sun', 'tremble',
-  'erased', 'glitch', 'flicker', 'flash', 'static',
-])
+// Étape 8 (08/12/2026) : la liste vient de l'admin (`VFX_TYPES`), avec les intensités de
+// chaque effet ; elle ajoute `shake`, `fire` et `machine`, qui manquaient.
+const KNOWN_VFX_TYPES = new Set(Object.keys(VFX_TYPES))
 
 // ══════════════════════════════════════════════════════════════════════════════
 // COLLECTE D'ERREURS / AVERTISSEMENTS
@@ -294,6 +294,12 @@ function validateScope(report, label, scope) {
       err(report, p, '"type" manquant ou vide')
     } else if (!KNOWN_VFX_TYPES.has(vfx.type)) {
       warn(report, p, `type inhabituel non reconnu : "${vfx.type}" (connus : ${[...KNOWN_VFX_TYPES].join(', ')})`)
+    } else {
+      // intensité inconnue : le lecteur prend une valeur par défaut sans rien dire
+      const modes = VFX_TYPES[vfx.type].modes
+      if (modes.length > 0 && !modes.includes(vfx.mode)) {
+        warn(report, p, `intensité inconnue pour "${vfx.type}" : ${JSON.stringify(vfx.mode ?? null)} (connues : ${modes.join(', ')}) ; le lecteur prendra une valeur par défaut`)
+      }
     }
     if (!isNonEmptyString(vfx.startSegmentId)) {
       err(report, p, '"startSegmentId" manquant ou vide')

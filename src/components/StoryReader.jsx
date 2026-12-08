@@ -13,7 +13,6 @@ import { getActiveAmbiances } from '../utils/ambianceTracks.js'
 import { displayScale, parseTranslateY, settledRect } from './vfx/frame.js'
 
 // Calque derrière le texte (étape 1 des effets) : plein lecteur, ne capte aucun toucher.
-const VFX_BACKDROP_STYLE = { position: 'absolute', inset: 0, pointerEvents: 'none' }
 
 // ── Flash plein écran ──
 const FLASH_SPEED = { lent: 2000, moyen: 1000, rapide: 400 }
@@ -507,7 +506,6 @@ useEffect(() => {
   // Le calque arrière est une zone vide au début de <main> : ce qui s'y peint passe
   // sous le texte (le lecteur est transparent). Le cadre est celui du texte lu à sa
   // place FINALE : le défilement en cours (transition du fil) est rattrapé.
-  const [vfxBackdropHost, setVfxBackdropHost] = useState(null)
   const getVfxFocusRect = useCallback(() => {
     if (chapterMode === 'focused') {
       const el = chapterFloatRef.current?.querySelector('.story-reader__chapter-float-text')
@@ -714,7 +712,6 @@ useEffect(() => {
       activeMode={activeAmbianceTrack?.mode ?? null}
       isDark={true}
       focus={vfxFocus}
-      backdropHost={vfxBackdropHost}
       ambiances={activeAmbiances}
       framed={vfxFramed}
     />
@@ -793,9 +790,6 @@ useEffect(() => {
         fontFamily: dys2 ? "'Lexend', sans-serif" : undefined,
       }}
     >
-      {/* ── CALQUE DES EFFETS DERRIÈRE LE TEXTE (vide tant qu'aucun effet ne s'y peint) ── */}
-      <div ref={setVfxBackdropHost} className="vfx-backdrop" aria-hidden="true" style={VFX_BACKDROP_STYLE} />
-
       {/*
         ── CHAPITRE FLOTTANT ──
         Élément unique, position absolute, deux états CSS :

@@ -12,9 +12,8 @@
 // Étape 1 (30/11/2026) : branchements pour les nouveaux effets, sans rien changer aux
 // ambiances d'origine dans le lecteur. VfxOverlay donne aux effets (VfxContext) :
 //   - focus : segment lu (index, id, longueur du texte) ;
-//   - getFocusFrameRect() / getFocusBackdropRect() : cadre du texte lu, à sa place
-//     finale, dans le repère du calque d'effets / du calque arrière ;
-//   - backdropHost : calque DERRIÈRE le texte (fourni par StoryReader) ;
+//   - getFocusFrameRect() : cadre du texte lu, à sa place finale, dans le repère du
+//     calque d'effets ;
 //   - frame : taille du cadre et netteté plafonnée à 2 (suit la rotation) ;
 //     getFrameSize() : la même, lue à l'instant ;
 //   - blend : 'screen' (thème sombre) ou 'multiply' (clair), à poser par chaque NOUVEL
@@ -34,10 +33,12 @@
 // `machine`), même simulation, secours = brouillard de secours léger.
 // Étape 6 (07/12/2026) : soleil du laboratoire (vfx/sun.js), à la taille du cadre ; plus
 // aucune ambiance ne lit plus la taille de la fenêtre.
-import { useCallback, useMemo, useRef, useState } from 'react'
+// Étape 8 (08/12/2026, accord de Pierre) : retrait du cadre de contrôle `?vfx-debug` et du
+// calque arrière (il ne servait plus qu'à ce cadre depuis l'étape 4 bis).
+import { useCallback, useMemo, useRef } from 'react'
 import { useVfxIsDark } from './vfx/useVfxIsDark'
 import { VfxContext, useFrameSize, useMoinsEffetsLive } from './vfx/hooks'
-import { blendModeFor, capDpr, isVfxDebug, rectIn } from './vfx/frame'
+import { blendModeFor, capDpr, rectIn } from './vfx/frame'
 import FogLayer from './vfx/FogLayer'
 import FireLayer from './vfx/FireLayer'
 import MachineLayer from './vfx/MachineLayer'
@@ -45,17 +46,15 @@ import RainLayer from './vfx/RainLayer'
 import SnowLayer from './vfx/SnowLayer'
 import UnderwaterLayer from './vfx/UnderwaterLayer'
 import SunLayer from './vfx/SunLayer'
-import VfxDebug from './vfx/VfxDebug'
 
 // Sonde invisible : sa boîte EST le cadre des effets (même position fixe que les calques).
 const PROBE_STYLE = { position: 'fixed', inset: 0, visibility: 'hidden', pointerEvents: 'none' }
 
-function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null, ambiances = null, framed = false }) {
+function VfxOverlay({ activeType, activeMode, focus = null, ambiances = null, framed = false }) {
   const isDark = useVfxIsDark()
   const probeRef = useRef(null)
   const frame = useFrameSize(probeRef)
   const moinsEffets = useMoinsEffetsLive()
-  const [debug] = useState(() => typeof window !== 'undefined' && isVfxDebug(window.location?.search))
 
   // Taille du cadre lue à l'instant (au démarrage d'un effet, avant toute mesure).
   const getFrameSize = useCallback(() => {
@@ -69,15 +68,14 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
 
   const getRect = focus?.getRect
   const getFocusFrameRect = useCallback(() => rectIn(probeRef.current, getRect?.()), [getRect])
-  const getFocusBackdropRect = useCallback(() => rectIn(backdropHost, getRect?.()), [getRect, backdropHost])
   // Étape 3 : position ACTUELLE du texte lu (pendant le défilement), pour le brouillard.
   const getLiveRect = focus?.getLiveRect
   const getFocusLiveFrameRect = useCallback(() => rectIn(probeRef.current, getLiveRect?.()), [getLiveRect])
 
   const vfx = useMemo(() => ({
-    focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect, backdropHost, frame, getFrameSize, isDark,
+    focus, getFocusFrameRect, getFocusLiveFrameRect, frame, getFrameSize, isDark,
     blend: blendModeFor(isDark), moinsEffets, ambiances, framed,
-  }), [focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect, backdropHost, frame, getFrameSize, isDark, moinsEffets, ambiances, framed])
+  }), [focus, getFocusFrameRect, getFocusLiveFrameRect, frame, getFrameSize, isDark, moinsEffets, ambiances, framed])
 
   const props = { activeType, activeMode, isDark }
 
@@ -91,7 +89,6 @@ function VfxOverlay({ activeType, activeMode, focus = null, backdropHost = null,
       <SnowLayer {...props} />
       <UnderwaterLayer {...props} />
       <SunLayer {...props} />
-      {debug && <VfxDebug />}
     </VfxContext.Provider>
   )
 }

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   parseTranslateY, settledRect, toFrameRect, displayScale, capDpr, canvasPixels,
-  blendModeFor, isVfxDebug, rectIn,
+  blendModeFor, rectIn,
 } from './frame'
 
 describe('parseTranslateY', () => {
@@ -85,16 +85,9 @@ describe('netteté des toiles', () => {
   })
 })
 
-describe('mélange et cadre de contrôle', () => {
+describe('mélange', () => {
   test('écran en sombre, produit en clair', () => {
     expect(blendModeFor(true)).toBe('screen')
     expect(blendModeFor(false)).toBe('multiply')
-  })
-  test('?vfx-debug seulement', () => {
-    expect(isVfxDebug('?vfx-debug')).toBe(true)
-    expect(isVfxDebug('?a=1&vfx-debug=1')).toBe(true)
-    expect(isVfxDebug('?vfx-debugx')).toBe(false)
-    expect(isVfxDebug('')).toBe(false)
-    expect(isVfxDebug(undefined)).toBe(false)
   })
 })

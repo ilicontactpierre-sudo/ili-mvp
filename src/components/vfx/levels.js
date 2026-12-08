@@ -4,7 +4,7 @@
 // au-dessus du texte qu'elles couvrent. Même ordre qu'avant entre elles (le soleil le plus
 // bas, brouillard et machine les plus hauts).
 // Inchangés : l'eau du sous-marin (calque sans niveau, sous le texte), le flash plein
-// écran d'un segment (9600, retiré avec « Moins d'effets »), le cadre ?vfx-debug (9690+).
+// écran d'un segment (9600, retiré avec « Moins d'effets »).
 export const VFX_LEVELS = {
   sun: 7000,
   underwater: 7100,

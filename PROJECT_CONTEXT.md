@@ -1,6 +1,6 @@
 # ILi — Lecture Immersive — Contexte Projet
 
-_Dernière mise à jour : 07/11/2026 (20/11/2026 : chiffres du lint et des tests après le lot « invisible » du lecteur, ses nouveaux fichiers, livraison par script ; 17/11/2026 : fluidité de l'admin — timeline, « Analyser », Cmd+Z —, nombre de tests ; 16/11/2026 : orchestration par tranches et correctif des pauses, nombre de tests ; 11/11/2026 : section 0 — process et règle de fluidité —, orchestration et fiche de Claude, arbre des fichiers, commandes ; le reste date du 16/10/2026), après le chantier « ILi sans bug avec un réseau faible » (chargement des sons par `SoundLoader`, cache audio, démarrage tardif des sons en retard) — voir sections 3.1, 4.4 et 7._
+_Dernière mise à jour : 07/11/2026 (08/12/2026 : effets visuels — fichiers de `components/vfx/`, admin et validateur, chiffres du lint et des tests ; 20/11/2026 : chiffres du lint et des tests après le lot « invisible » du lecteur, ses nouveaux fichiers, livraison par script ; 17/11/2026 : fluidité de l'admin — timeline, « Analyser », Cmd+Z —, nombre de tests ; 16/11/2026 : orchestration par tranches et correctif des pauses, nombre de tests ; 11/11/2026 : section 0 — process et règle de fluidité —, orchestration et fiche de Claude, arbre des fichiers, commandes ; le reste date du 16/10/2026), après le chantier « ILi sans bug avec un réseau faible » (chargement des sons par `SoundLoader`, cache audio, démarrage tardif des sons en retard) — voir sections 3.1, 4.4 et 7._
 
 ## 0. Démarrage rapide (lire en premier, environ 2 minutes)
 
@@ -12,14 +12,14 @@ _Dernière mise à jour : 07/11/2026 (20/11/2026 : chiffres du lint et des tests
 - Animations : seul le réglage « Moins d'effets » d'ILi compte ; le réglage « Réduire les animations » du téléphone n'est suivi nulle part (décision de Pierre, 18 et 22/11/2026 ; test `utils/animations.test.js`).
 - **Chantiers à venir** : la liste est dans le fichier maître (section « Chantiers à venir »). En début de conversation, on choisit ensemble lequel lancer ; un gros chantier = une conversation dédiée.
 - Audio : stéréo et pan sacrés. Jamais de mono, jamais le mode `html5` de Howler. `AudioEngine.js` : plan validé d'abord, test de non-régression, écoute réelle par Pierre.
-- Modifier un fichier existant : blocs « à trouver / à remplacer », chacun vérifié comme existant une seule fois. Contrôles : `npx eslint .` avant `npm run build` (340 problèmes préexistants, ne pas les « corriger »), `npx vitest run` (481 tests).
+- Modifier un fichier existant : blocs « à trouver / à remplacer », chacun vérifié comme existant une seule fois. Contrôles : `npx eslint .` avant `npm run build` (337 problèmes préexistants, ne pas les « corriger »), `npx vitest run` (755 tests).
 
 **Comment on travaille ensemble (process, à respecter).**
 - Pierre pose une demande ; Claude explique en français simple, **donne son avis et ses doutes**, et ne demande pas de trancher un point technique que Pierre ne peut pas évaluer. Une seule question à la fois, en conséquences concrètes (pour le site, les visiteurs, les données).
 - **Ajouter, ne pas modifier** : si Pierre demande une nouvelle fonction dans une zone existante, on n'y change rien d'autre (UI, réglages, comportement) sans son accord. Une amélioration de l'existant se propose à part, avec un avis motivé. Avant de dire « rien n'a changé », **montrer le diff**.
 - **Plan et maquette avant le code** pour tout ce qui se voit (maquette interactive, dimensions réelles) ; Pierre valide, puis Claude code.
 - **Livraison** : tout ce qui dépasse une dizaine de lignes est un **fichier à télécharger** (un collage long est abîmé par le terminal) avec son **empreinte** `shasum -a 256`. Pierre contrôle l'empreinte avant de s'en servir et ne prend que les fichiers **à la racine de `~/Downloads`** (un dossier `files (N)` peut contenir des versions périmées). Les petites corrections se donnent en bloc « à trouver / à remplacer ». Au-delà de quelques lignes (depuis le 18/11/2026) : un **script garde-fou** `ili-…-etapeN.sh` qui contient le patch et vérifie tout (contenu de départ, `git am`, fichiers touchés, lint, tests, build) et s'arrête au moindre écart ; détail dans le fichier maître (règles du 18/11/2026).
-- **Vérifier avant de livrer** : copie neuve de la version exacte de Pierre, `npx eslint .` (340) **avant** `npm run build`, `npx vitest run` (481), build ; **test de mutation** (casser volontairement le code, les tests doivent échouer) pour tout code sensible. **Ne jamais annoncer un chiffre sans l'avoir mesuré dans le même état.** Si un message est coupé avant la fin des vérifications, le dire et ne livrer qu'après.
+- **Vérifier avant de livrer** : copie neuve de la version exacte de Pierre, `npx eslint .` (337) **avant** `npm run build`, `npx vitest run` (755), build ; **test de mutation** (casser volontairement le code, les tests doivent échouer) pour tout code sensible. **Ne jamais annoncer un chiffre sans l'avoir mesuré dans le même état.** Si un message est coupé avant la fin des vérifications, le dire et ne livrer qu'après.
 - **Mise en ligne** : phase 0 = commit sur la branche avec une **liste explicite de fichiers** (jamais `git add .`) ; phase 1 = lecture seule (`git diff main --stat`, scan de secrets, comparaison du site construit avant/après) ; accord de Pierre ; phase 2 = `git merge --ff-only`, puis `npm run publish` sur `main` : **Claude lit le rapport avant que Pierre tape `main`**. Après envoi, Claude revérifie GitHub sur un clone neuf.
 - **Limites de Claude** : il ne peut ni écouter, ni utiliser un vrai navigateur ou un iPhone, ni joindre Supabase ou Vercel. Les tests de rendu (`renderToString`) ne simulent pas les clics (pas de jsdom installé) : placement, clics et ressenti se valident **visuellement par Pierre**, avec un JSON de test fourni en fichier si besoin. Les tests « gardes » (qui lisent le code source) protègent les branchements, mais sont stricts.
 - **Pièges vécus** : deux serveurs de dev (le 2e prend le port 5174 et le brouillon, stocké par navigateur et par adresse, n'y est pas : utiliser `npm run dev:clean` puis `localhost:5173/admin`) ; ne jamais coller une console qui montre un champ mot de passe ; les mesures en local (`npm run dev`) sont plus lentes que sur l'admin en ligne (React en mode développement, affichage fait deux fois par le mode « strict ») : comparer avec l'admin en ligne avant de conclure.
@@ -56,7 +56,7 @@ _Dernière mise à jour : 07/11/2026 (20/11/2026 : chiffres du lint et des tests
 | Découpage automatique du texte en segments | `utils/segmentAlgorithm.js` (1434), §8 | `segmentAlgorithm.test.js`, `PROMPT_Avant DÉCOUPAGE AUTO` |
 | Éditeur admin (`/admin`) | `pages/AdminPage.jsx` (3312) et `components/admin/UnifiedSegmentsTimeline.jsx` (3877) : chercher, jamais en entier | les panneaux de `components/admin/` ; ce que chaque ligne de la timeline reçoit (ses blocs, colonnes occupées, sélection) est calculé une fois dans `utils/timelineRows.js` ; annulation : `applyHistorySnapshot` d'`AdminPage.jsx` + `utils/historyReuse.js` (fluidité, 16-17/11/2026) |
 | Modes de jeu | `components/GameOverlay.jsx` (1765, côté lecteur), `admin/GameModePanel.jsx` (1880), §9 | |
-| Effets visuels (VFX) | `components/VfxOverlay.jsx` (882), `styles/vfx.css` | `admin/VfxBlock.jsx`, `VfxBlockPanel.jsx` |
+| Effets visuels (VFX) | `components/VfxOverlay.jsx` (répartit les ambiances), un fichier par effet dans `components/vfx/` (`fog.js`, `fire.js` + `embers.js`, `machine.js`, `rain.js`, `snow.js`, `underwater.js`, `sun.js`, `glitch.js` + leurs `…Layer.jsx`), réglages des intensités `vfx/configs.js`, niveaux d'affichage `vfx/levels.js` (toutes les ambiances sous le menu des réglages), `styles/vfx.css`, §11 | admin : `VFX_TYPES` (`admin/constants.js`, rangé en « Texte » / « Ambiance »), `VfxBlock.jsx`, `VfxBlockPanel.jsx` ; ambiances jouées : `utils/ambianceTracks.js` ; validateur `scripts/validate-story.mjs` |
 | Texte enrichi (couleurs, polices, fonctions inline) | `utils/inlineFunctions.jsx` (730), `renderMarkdown.jsx`, §10 | `bionicReading.jsx`, `admin/FormattingPanel.jsx`, `InlineFunctionMenu.jsx` |
 | Vibrations | `engine/HapticEngine.js` | |
 | Bibliothèque de sons (Supabase) | `api/upload-sound.js`, `get-upload-url.js`, `delete-sound.js`, `admin/SoundLibraryPicker.jsx`, `SoundImporter.jsx`, §3.2 | `utils/soundSearch.js`, `public/sounds/sounds-index.json`, §6 |
@@ -86,7 +86,7 @@ _Dernière mise à jour : 07/11/2026 (20/11/2026 : chiffres du lint et des tests
 | | @ffmpeg/ffmpeg | 0.12.15 | Compression audio côté client (upload) |
 | **Recherche** | Fuse.js | 7.3.0 | Recherche floue dans la bibliothèque de sons |
 | **UI** | CSS natif | — | Variables CSS, Flexbox/Grid, animations custom |
-| **Tests** | Vitest | 5.0.0 | 481 tests (`npx vitest run`) : segmentAlgorithm, AudioEngine, chargement des sons, outil de publication, fiche de Claude, orchestration (pauses, tranches), lignes de la timeline (`timelineRows`), index de recherche des sons, annulation (`historyReuse`), menu des réglages, tutoriel, entrée animée, mode emoji, sons de l'interface, règle des animations |
+| **Tests** | Vitest | 5.0.0 | 755 tests (`npx vitest run`) : effets visuels (un test par effet, gardes des niveaux et de « Moins d'effets »),  segmentAlgorithm, AudioEngine, chargement des sons, outil de publication, fiche de Claude, orchestration (pauses, tranches), lignes de la timeline (`timelineRows`), index de recherche des sons, annulation (`historyReuse`), menu des réglages, tutoriel, entrée animée, mode emoji, sons de l'interface, règle des animations |
 
 ---
 
@@ -143,7 +143,8 @@ _Dernière mise à jour : 07/11/2026 (20/11/2026 : chiffres du lint et des tests
 │   │   ├── EndScreen.jsx           # Écran fin (liens livre/form, partie suivante)
 │   │   ├── SeuilScreen.jsx         # Questions avant lecture (seuil)
 │   │   ├── GameOverlay.jsx         # Overlay modes de jeu (sound_check, choix, journal)
-│   │   ├── VfxOverlay.jsx          # Overlay effets visuels (particles, glitches, etc.)
+│   │   ├── VfxOverlay.jsx          # Ambiances plein écran : répartit le travail entre les fichiers de vfx/ (§11)
+│   │   ├── vfx/                    # Un fichier par effet + outils communs (boucle, qualité automatique, WebGL, cadre)
 │   │   └── admin/
 │   │       ├── UnifiedSegmentsTimeline.jsx  # Timeline unifiée segments + sons + vfx
 │   │       ├── OrchestrationPanel.jsx       # Panneau orchestration audio (soundTracks)
@@ -383,10 +384,10 @@ npm run build            # Build Vite → dossier dist/
 npm run preview          # Preview build local
 
 # ── Lint ───────────────────────────────────────────────────────────────────────
-npm run lint             # ESLint (340 problèmes préexistants connus ; à lancer AVANT build : dist/ fausse le compte)
+npm run lint             # ESLint (337 problèmes préexistants connus ; à lancer AVANT build : dist/ fausse le compte)
 
 # ── Tests ──────────────────────────────────────────────────────────────────────
-npx vitest run           # Tests (481), exécution unique — PAS `npm test` (mode surveillance qui reste ouvert)
+npx vitest run           # Tests (755), exécution unique — PAS `npm test` (mode surveillance qui reste ouvert)
 node scripts/validate-story.mjs public/stories/   # Valide le schéma des stories (--check-urls : vérifie aussi les URLs)
 
 # ── Utilitaires ────────────────────────────────────────────────────────────────
@@ -505,3 +506,20 @@ Le moteur de rendu (`src/utils/renderMarkdown.jsx` + `src/utils/inlineFunctions.
 | `</chiffres_up:start;end/>` | Animation chiffres qui montent |
 
 ---
+
+---
+
+## 11. Effets visuels (chantier du 22/11 au 08/12/2026)
+
+Référence de rendu : le laboratoire validé par Pierre (fichier maître, Statuts 32 à 40). Format inchangé : chaque bloc d'effet est un `vfxTrack` (`type`, `mode`, `startSegmentId`, `endSegmentId`, `column`).
+
+- **Effets de texte** (classes CSS de `styles/vfx.css`, via `getVfxClass` de `admin/constants.js`) : `shake`, `tremble`, `typewriter`, `erased`, `flicker`, `flash`, `static`. Le **glitch** a son propre calque dans le segment lu (`vfx/GlitchLayer.jsx`, `vfx/glitch.js`).
+- **Ambiances** (une seule jouée à la fois, la première : `utils/ambianceTracks.js` ; deux à la fois = décision encore ouverte) : `fog` (brouillard), `fire` (feu), `machine` (machine à fumée), `rain`, `snow`, `underwater` (sous-marin), `sun` (soleil). Dans l'admin, les trois fumées sont rangées ensemble (« Fumée · Brouillard / Feu / Machine à fumée »).
+- **Intensités** : celles de `VFX_TYPES` (admin) sont exactement celles du lecteur (`vfx/configs.js`, `vfx/glitch.js`) ; une intensité inconnue fait prendre au lecteur une valeur par défaut, et le validateur la signale (alerte, pas erreur).
+- **Brouillard, feu, machine** : simulation fluide WebGL2 (`vfx/fog.js`, `fire.js`, `machine.js`), avec une version de secours si WebGL2 manque ou se perd. **Pluie, neige** : toiles 2D (`rain.js`, `snow.js`). **Soleil** : `sun.js`. **Sous-marin** : eau derrière le texte (hors de `<main>`) et texte déformé (`underwater.js`).
+- **Niveaux d'affichage** (`vfx/levels.js`) : toutes les ambiances passent SOUS le menu des réglages (7999), au-dessus du texte ; garde dans `VfxOverlay.test.jsx`.
+- **« Moins d'effets »** (`html.ili-moins-effets`, `utils/moinsEffets.js`) : pluie, neige, brouillard, machine à 35 % ; feu et soleil à 40 % ; eau du sous-marin non atténuée ; glitch coupé. Hors du lecteur, le réglage est lu dans la mémoire du téléphone : le vol du « ILi » (écran de fin → accueil) et l'entrée dans le tutoriel deviennent de simples fondus (`moinsEffets.interface.test.jsx`). Les vibrations ne changent pas.
+- **Qualité automatique** (`vfx/quality.js`) : baisse la netteté puis le nombre de particules si le téléphone peine. Tout s'arrête quand l'app est cachée (`vfx/loop.js`).
+- Plus de cadre de contrôle `?vfx-debug` ni de calque arrière (retirés à l'étape 8) : pour vérifier un placement sur le téléphone, Claude fait une page de test.
+- iPhone : jamais vérifié (WebGL2, mélange de calques, filtre SVG du sous-marin, `clip-path` du glitch).
+

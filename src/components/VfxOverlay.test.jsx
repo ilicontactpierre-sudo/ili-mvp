@@ -238,7 +238,7 @@ describe('branchements de l’étape 3 : position actuelle du texte (brouillard)
     expect(reader).toContain('getElement: getVfxFocusElement,')
     const ov = lire('./VfxOverlay.jsx')
     expect(ov).toContain('const getFocusLiveFrameRect = useCallback(() => rectIn(probeRef.current, getLiveRect?.()), [getLiveRect])')
-    expect(ov).toContain('focus, getFocusFrameRect, getFocusBackdropRect, getFocusLiveFrameRect,')
+    expect(ov).toContain('focus, getFocusFrameRect, getFocusLiveFrameRect,')
     const hook = lire('./vfx/useParticleEffect.js')
     for (const l of ['getLiveRect: () => vfxRef.current.getFocusLiveFrameRect?.() ?? null,',
       'getSettledRect: () => vfxRef.current.getFocusFrameRect?.() ?? null,',
@@ -250,27 +250,22 @@ describe('branchements de l’étape 3 : position actuelle du texte (brouillard)
 describe('branchements de l’étape 1 (lecture du code)', () => {
   const lire = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
-  test('cadre de contrôle : seulement avec ?vfx-debug', () => {
-    const src = lire('./VfxOverlay.jsx')
-    expect(src).toContain('isVfxDebug(window.location?.search)')
-    expect(src).toContain('{debug && <VfxDebug />}')
+  test('étape 8 : plus de cadre de contrôle ?vfx-debug ni de calque arrière', () => {
+    const ov = lire('./VfxOverlay.jsx')
+    const reader = lire('./StoryReader.jsx')
+    for (const src of [ov, reader, lire('./vfx/frame.js')]) {
+      expect(src).not.toMatch(/isVfxDebug|<VfxDebug|backdropHost|BackdropHost|vfx-backdrop|getFocusBackdropRect/)
+    }
   })
 
-  test('StoryReader : liste des ambiances, texte lu, calque arrière, panneau', () => {
+  test('StoryReader : liste des ambiances, texte lu, panneau', () => {
     const src = lire('./StoryReader.jsx')
     expect(src).toContain('const activeAmbiances = getActiveAmbiances(storyData, currentIndex)')
     expect(src).toContain('const activeAmbianceTrack = activeAmbiances[0] ?? null')
-    for (const p of ['focus={vfxFocus}', 'backdropHost={vfxBackdropHost}', 'ambiances={activeAmbiances}', 'framed={vfxFramed}']) {
+    for (const p of ['focus={vfxFocus}', 'ambiances={activeAmbiances}', 'framed={vfxFramed}']) {
       expect(src).toContain(p)
     }
     expect(src).toContain("vfxFramed = false }) {")
-    // Le calque arrière est le PREMIER enfant de <main> : il passe sous le texte.
-    const main = src.slice(src.indexOf('<main'))
-    const first = main.indexOf('<div ref={setVfxBackdropHost} className="vfx-backdrop" aria-hidden="true" style={VFX_BACKDROP_STYLE} />')
-    expect(first).toBeGreaterThan(0)
-    expect(first).toBeLessThan(main.indexOf('{chapterSegment && ('))
-    expect(first).toBeLessThan(main.indexOf('ref={trackRef}'))
-    expect(src).toContain("const VFX_BACKDROP_STYLE = { position: 'absolute', inset: 0, pointerEvents: 'none' }")
   })
 
   test('admin : seul le panneau partagé cantonne les effets ; l’aperçu téléphone ne change pas', () => {

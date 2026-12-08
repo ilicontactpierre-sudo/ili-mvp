@@ -13,13 +13,13 @@ Ce fichier donne le contexte nécessaire pour travailler sur ce repo. Lis-le ava
 
 - `npm run dev` — lance le serveur API local (Express, port 3001) + Vite (port 5173) en parallèle
 - `npm run build` — build de production
-- `npm run lint` — ESLint (340 problèmes préexistants : ne pas chercher à les « corriger » ; le lancer AVANT `npm run build`, car le dossier `dist/` fausse le compte)
+- `npm run lint` — ESLint (337 problèmes préexistants : ne pas chercher à les « corriger » ; le lancer AVANT `npm run build`, car le dossier `dist/` fausse le compte)
 - `npm run preview` — prévisualise le build de production
 - `npm run sync` — synchronisation Git manuelle (`git-sync.sh`) — **ne tourne plus automatiquement**, à lancer volontairement uniquement
 - `npm run publish` — publication sûre (`scripts/publish.js`) : rapport des fichiers, tests, build, puis un mot à taper (« main » sur `main`, « o » sur une autre branche). Options : `--dry-run` (simulation), `--skip-checks` ; message de commit : `npm run publish -- "message"`. **Un agent IA ne le lance jamais : c'est Pierre qui le tape.** `publish.sh` est l'ancien script, plus branché.
 - `npm run checkpoint` — snapshot (même rapport et même confirmation que `publish`) + étiquette + relance Vite en écoute réseau (0.0.0.0) ; sur une branche de travail seulement. Simulation : `node scripts/checkpoint.js --dry-run` (et non `npm run checkpoint -- --dry-run`)
 - `npm run add-sound` — script d'ajout de son à la bibliothèque
-- `npx vitest run` — lance les tests une seule fois (481 tests). Ne pas utiliser `npm test` : il lance Vitest en mode surveillance et reste ouvert
+- `npx vitest run` — lance les tests une seule fois (755 tests). Ne pas utiliser `npm test` : il lance Vitest en mode surveillance et reste ouvert
 - `node scripts/validate-story.mjs public/stories/` — valide le format de toutes les stories JSON (références cassées, champs manquants...) ; ajouter `--check-urls` pour vérifier aussi que les URLs de sons Supabase répondent (plus lent, nécessite une connexion réseau) ; peut aussi cibler un seul fichier (`node scripts/validate-story.mjs public/stories/nom-de-la-story.json`)
 
 ## Structure du repo
@@ -36,7 +36,9 @@ src/
 ├── components/
 │   ├── StoryReader.jsx                  # Cœur du rendu de lecture
 │   ├── StoryMenu.jsx / StartScreen.jsx / EndScreen.jsx / SeuilScreen.jsx
-│   ├── GameOverlay.jsx / VfxOverlay.jsx
+│   ├── GameOverlay.jsx / VfxOverlay.jsx  # VfxOverlay répartit les ambiances ; chaque effet vit dans vfx/
+│   ├── vfx/                             # Un fichier par effet (brouillard, feu, machine, pluie, neige, sous-marin, soleil, glitch),
+│   │                                    # réglages des intensités dans configs.js, niveaux d'affichage dans levels.js
 │   └── admin/                           # ~20 composants de l'éditeur admin
 │       (timeline unifiée, orchestration audio, blocs son/vfx, formatage,
 │        game modes, gestion brouillons, publication, menu, analytics...)
@@ -70,7 +72,7 @@ public/sounds/
 
 2. **`src/utils/segmentAlgorithm.js`** — pipeline heuristique en plusieurs phases dépendantes les unes des autres : normalisation → découpe en phrases → parsing en unités typées → fusion des fragments → scoring narratif (isolation/tension/continuité) → détection de "beats" dramatiques → composition des segments → coupe sur ponctuation faible → lissage anti-monotonie → sérialisation → anti-blocs longs consécutifs → limite d'affichage. Modifier une phase a des effets en cascade sur les suivantes. **30 tests de non-régression existent** (`src/utils/segmentAlgorithm.test.js`, lancer `npx vitest run`) — toute modification de ce fichier doit les faire passer avant merge, et une modification de comportement volontaire doit s'accompagner d'une mise à jour des tests concernés, jamais l'inverse.
 
-3. **Format JSON des stories (`public/stories/*.json`)** — contrat implicite entre l'éditeur admin et le lecteur. **Un validateur existe** (`node scripts/validate-story.mjs public/stories/`) qui détecte les références cassées (`soundId`/`startSegmentId`/`endSegmentId`), IDs dupliqués et champs mal typés — mais il ne bloque rien automatiquement (pas de build/CI branché dessus à ce jour) : à lancer manuellement après toute modification du format ou avant une publication importante.
+3. **Format JSON des stories (`public/stories/*.json`)** — contrat implicite entre l'éditeur admin et le lecteur. **Un validateur existe** (`node scripts/validate-story.mjs public/stories/`) qui détecte les références cassées (`soundId`/`startSegmentId`/`endSegmentId`), IDs dupliqués, champs mal typés, types d'effets et intensités inconnus (liste prise dans `VFX_TYPES` de `components/admin/constants.js`) — mais il ne bloque rien automatiquement (pas de build/CI branché dessus à ce jour) : à lancer manuellement après toute modification du format ou avant une publication importante.
 
 4. **Authentification admin et endpoints `/api/*`** — l'authentification passe désormais par `/api/login`, qui vérifie le mot de passe côté serveur uniquement contre `process.env.ADMIN_PASSWORD`. **Ne jamais réintroduire de comparaison de mot de passe côté client**, et ne jamais exposer `ADMIN_PASSWORD` via une variable `VITE_*` (tout ce qui est préfixé `VITE_` finit dans le bundle JS public). Chaque endpoint protégé vérifie le mot de passe reçu contre `ADMIN_PASSWORD` — c'est le pattern à respecter pour tout nouvel endpoint.
 
@@ -82,7 +84,7 @@ public/sounds/
 
 - Toujours proposer un plan avant d'éditer du code — ne jamais éditer directement sans validation préalable, surtout sur les zones sensibles ci-dessus.
 - Branche dédiée dès qu'une tâche touche plus d'1-2 fichiers ou une zone sensible.
-- Après implémentation : `npx eslint .` (doit rester à 340), puis `npm run build`, et `npx vitest run` (481 tests) avant de considérer une tâche terminée.
+- Après implémentation : `npx eslint .` (doit rester à 337), puis `npm run build`, et `npx vitest run` (755 tests) avant de considérer une tâche terminée.
 - **Ajouter, ne pas modifier** : une nouvelle fonction dans une zone existante ne touche à rien d'autre (UI, réglages, comportement) sans l'accord explicite de Pierre. Avant d'affirmer « rien n'a changé », montrer le diff.
 - **Fluidité de l'admin** : beaucoup de segments, de blocs son et d'effets ne doivent jamais faire ramer l'interface. Pas de travail proportionnel au nombre de blocs dans le rendu ; garder la mémoïsation de la timeline ; ne pas scanner les 109 507 sons à chaque frappe ou pour chaque bloc sans mémoire ; indicateur de chargement au-delà de ~300 ms. Une ligne de la timeline ne reçoit que ce qui la concerne (`utils/timelineRows.js`, fonctions via `stableRowHandlers`) ; « Analyser » passe par l'index de `utils/soundSearch.js` ; Cmd+Z garde les objets inchangés (`utils/historyReuse.js`). Mesurer avec la grande histoire `test-fluidite` et le script `mesure-admin.js` (fournis par Claude, hors dépôt). Détails : `PROJECT_CONTEXT.md`, section 0.
 - **Livraison et process de travail** (fichier + empreinte, copie neuve, mutation, mise en ligne en deux phases, limites de Claude) : `PROJECT_CONTEXT.md`, section 0, « Comment on travaille ensemble ».

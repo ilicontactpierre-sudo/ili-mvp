@@ -179,8 +179,11 @@ export const VFX_TYPES = {
   flash:      { label: 'Flash',               modes: ['lent', 'moyen', 'rapide'],      hasLoop: false, hasColor: true,  category: 'texte' },
   static:     { label: 'Parasites',           modes: ['léger', 'normal', 'intense'],   hasLoop: false, hasColor: false, category: 'texte' },
   // ── Effets d'ambiance (overlay plein écran) ──
-  fog:        { label: 'Brouillard',          modes: ['léger', 'dense', 'épais'],         hasLoop: false, hasColor: false, category: 'ambiance' },
-  fire:       { label: 'Feu / Flammes',       modes: ['bougie', 'brasier', 'inferno'],    hasLoop: false, hasColor: false, category: 'ambiance' },
+  // Étape 8 (08/12/2026, décision de Pierre) : les trois fumées sont rangées ensemble
+  // (« Fumée · … ») ; les types des histoires ne changent pas (fog, fire, machine).
+  fog:        { label: 'Fumée · Brouillard',      modes: ['léger', 'dense', 'épais'],      hasLoop: false, hasColor: false, category: 'ambiance' },
+  fire:       { label: 'Fumée · Feu',             modes: ['bougie', 'brasier', 'inferno'], hasLoop: false, hasColor: false, category: 'ambiance' },
+  machine:    { label: 'Fumée · Machine à fumée', modes: ['léger', 'dense', 'épais'],      hasLoop: false, hasColor: false, category: 'ambiance' },
   rain:       { label: 'Pluie',               modes: ['bruine', 'averse', 'tempête'],     hasLoop: false, hasColor: false, category: 'ambiance' },
   snow:       { label: 'Neige',               modes: ['légère', 'normale', 'blizzard'],   hasLoop: false, hasColor: false, category: 'ambiance' },
   underwater: { label: 'Sous-marin',          modes: ['surface', 'profond', 'abyssal'],   hasLoop: false, hasColor: false, category: 'ambiance' },
@@ -199,11 +202,18 @@ export const VFX_COLORS = {
   // ── Ambiance ──
   fog:        '#C8D8E8',
   fire:       '#E87C7C',
+  machine:    '#B4B0C8',
   rain:       '#7CA8C8',
   snow:       '#C8E0F0',
   underwater: '#5090B0',
   sun:        '#F0D080',
 }
+
+// Groupes de la liste des effets dans l'admin (étape 8), dans cet ordre.
+export const VFX_CATEGORIES = [
+  { key: 'texte',    label: 'Texte' },
+  { key: 'ambiance', label: 'Ambiance' },
+]
 
 // Nombre de colonnes VFX (max 2 effets simultanés)
 export const VFX_COLUMN_COUNT = 2
