@@ -199,11 +199,13 @@ export class TraceHowl {
 }
 
 // ── Données de test (originales) ──
+// Étiquettes de catégorie (étape 3) : tA et tH sont de la musique ; tI porte une étiquette
+// mal écrite (« musique ») et compte donc comme bruitage. Elles ne changent rien au relevé.
 const SEGMENTS = Array.from({ length: 10 }, (_, i) => ({ id: `s${i}` }))
 const SOUNDS = { m: 3, b: 4, c: 2, d: 1.5, g: 2.5, x: 1 } // durées en secondes
 
 const TRACKS = [
-  { id: 'tA', soundId: 'm', startSegmentId: 's0', endSegmentId: 's6', column: 0, volume: 0.6, gainDb: -3, loop: true, loopCrossfade: 'medium',
+  { id: 'tA', soundId: 'm', category: 'music', startSegmentId: 's0', endSegmentId: 's6', column: 0, volume: 0.6, gainDb: -3, loop: true, loopCrossfade: 'medium',
     fadeIn: 0, fadeOut: 1000, delay: 0, muted: false, pan: -0.5, panMode: 'static',
     automationPoints: [{ segmentId: 's2', volume: 0.3, fadeMs: 800 }, { segmentId: 's4', volume: 0.8, fadeMs: 0 }, { segmentId: 's5', volume: 0.5, fadeMs: 60 }] },
   { id: 'tB', soundId: 'b', startSegmentId: 's1', endSegmentId: 's1', column: 1, volume: 0.7, loop: false, fadeIn: 400, fadeOut: 0, delay: 200,
@@ -216,9 +218,9 @@ const TRACKS = [
   { id: 'tF', soundId: 'x', startSegmentId: 's0', endSegmentId: 's9', column: 5, volume: 1, loop: true, fadeIn: 0, fadeOut: 0, delay: 0, muted: false, broken: true },
   { id: 'tG', soundId: 'g', startSegmentId: 's5', endSegmentId: 's8', column: 1, volume: 0.9, loop: false, fadeIn: 0, fadeOut: 600, delay: 0,
     muted: false, pan: 0, panMode: 'converge', trimStart: 200 },
-  { id: 'tH', soundId: 'c', startSegmentId: 's7', endSegmentId: 's9', column: 2, volume: 0.35, loop: true, loopCrossfade: 'medium',
+  { id: 'tH', soundId: 'c', category: 'music', startSegmentId: 's7', endSegmentId: 's9', column: 2, volume: 0.35, loop: true, loopCrossfade: 'medium',
     fadeIn: 0, fadeOut: 0, delay: 0, muted: false, pan: -0.2, panMode: 'oscillate-fast', trimStart: 100, trimEnd: 1900 },
-  { id: 'tI', soundId: 'x', startSegmentId: 's4', endSegmentId: 's6', column: 4, volume: 0.45, loop: false, fadeIn: 0, fadeOut: 300, delay: 250,
+  { id: 'tI', soundId: 'x', category: 'musique', startSegmentId: 's4', endSegmentId: 's6', column: 4, volume: 0.45, loop: false, fadeIn: 0, fadeOut: 300, delay: 250,
     muted: false, pan: -0.9, panMode: 'static' },
 ]
 
