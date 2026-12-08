@@ -25,3 +25,21 @@ describe('applyEmojiMode et les apostrophes', () => {
     expect(html('aujourd’hui')).toBe('<p>aujourd’hui</p>')
   })
 })
+
+describe('« montre » : la montre, pas le verbe (08/12/2026)', () => {
+  it('le verbe garde son mot', () => {
+    for (const t of ['il te montre la route', 'Montre-moi.', 'elle me montre', 'tu montres', 'Il montre du doigt.']) {
+      expect(html(t), t).not.toContain('⌚')
+    }
+  })
+  it('la montre (nom) devient ⌚ après un déterminant', () => {
+    for (const t of ['sur sa montre', 'deviner une montre', 'Sa montre', 'ces montres', 'un bracelet de montre', 'la montre']) {
+      expect(html(t), t).toContain('⌚')
+    }
+  })
+  it('les autres mots ne changent pas, même sans déterminant', () => {
+    expect(html('horloge')).toContain('🕐')
+    expect(html('il gagne')).toContain('🏆')
+  })
+})
+

@@ -47,6 +47,7 @@ function healSoundTracksAgainstLibrary(tracks, soundLibrary) {
 // ── Composant SplitPreviewPane ────────────────────────────────────────────────
 import { forwardRef, useImperativeHandle } from 'react'
 import { reuseUnchanged } from '../utils/historyReuse'
+import { loginErrorMessage } from '../utils/adminLogin.js'
 
 const SplitPreviewPane = forwardRef(function SplitPreviewPane({ storyData, soundLibrary = [], onClose, topOffset = 89, leftOffset = null }, ref) {
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -1299,7 +1300,7 @@ function AdminPage() {
         // Stocker le mot de passe en sessionStorage pour la publication automatique
         sessionStorage.setItem('ili_admin_password', password)
       } else {
-        setError('Mot de passe incorrect')
+        setError(loginErrorMessage(response.status))
       }
     } catch (err) {
       setError('Erreur de connexion — réessaie')

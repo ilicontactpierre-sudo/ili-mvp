@@ -364,6 +364,21 @@ const EMOJI_DICT = {
 
 }
 
+// Mots qui sont aussi des verbes : « il te montre » ne doit pas devenir ⌚ (signalé par
+// Pierre, corrigé le 08/12/2026). L'emoji n'est mis qu'après un déterminant (« sa montre »,
+// « une montre », « bracelet de montre »). Limite connue : « il la montre » (rare) en garde un.
+const APRES_DETERMINANT = new Set(['montre', 'montres'])
+const DETERMINANTS = new Set([
+  'la', 'le', 'les', 'une', 'un', 'des', 'de', 'du', 'ma', 'ta', 'sa', 'mes', 'tes', 'ses',
+  'cette', 'ces', 'notre', 'votre', 'nos', 'vos', 'leur', 'leurs', 'chaque', 'quelle', 'quelles',
+])
+function motPrecedent(tokens, i) {
+  for (let j = i - 1; j >= 0; j--) {
+    if (!/^\s*$/.test(tokens[j])) return tokens[j].toLowerCase()
+  }
+  return ''
+}
+
 // ── Fonction d'application ────────────────────────────────────────────────────
 export function applyEmojiMode(text) {
   if (!text) return text
@@ -385,6 +400,9 @@ export function applyEmojiMode(text) {
       .replace(/[^a-záàâäéèêëíìîïóòôöúùûüýÿæœç]+$/, '')
 
     const emoji = EMOJI_DICT[clean]
+    if (emoji && APRES_DETERMINANT.has(clean) && !DETERMINANTS.has(motPrecedent(tokens, i))) {
+      return token
+    }
     if (emoji) {
       return (
         <span key={i} title={token} style={{ cursor: 'default' }}>
