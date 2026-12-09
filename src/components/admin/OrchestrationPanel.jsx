@@ -859,14 +859,17 @@ function OrchestrationPanel({
       const seg = workingSegments[idx]
       return { id: seg?.id || `seg_${idx}`, idx }
     }
-    const findFreeColumn = (startIdx, endIdx) => {
-      for (let c = 0; c < 6; c++) {
+    // music = true : on cherche dans la zone Musique (colonnes 0, 1, 2… sans limite) ;
+    // sinon dans les colonnes des bruitages, comme avant (09/12/2026)
+    const findFreeColumn = (startIdx, endIdx, music = false) => {
+      const maxCol = music ? 1000 : 6
+      for (let c = 0; c < maxCol; c++) {
         const conflict = [...soundTracks, ...newTracks].some(track => {
           const ts = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.startSegmentId)
           const te = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.endSegmentId)
           const teR = te !== -1 ? te : ts
           // un bloc de la zone Musique n'occupe pas les colonnes des bruitages (09/12/2026)
-          return !isMusic(track) && track.column === c && ts <= endIdx && teR >= startIdx
+          return isMusic(track) === music && track.column === c && ts <= endIdx && teR >= startIdx
         })
         if (!conflict) return c
       }
@@ -920,7 +923,10 @@ function OrchestrationPanel({
       const start = resolveSegmentId(remap(block.startSegment))
       const end = resolveSegmentId(remap(block.endSegment))
       if (!start || !end) return null
-      const col = findFreeColumn(start.idx, end.idx)
+      // Couche « music » de l'orchestration : étiquetée musique, rangée dans la zone Musique
+      // (règle validée par Pierre le 09/12/2026 ; le reste, nappes comprises, reste bruitage)
+      const music = (block.layer || block.type) === 'music' || (!block.layer && block.type === 'musique')
+      const col = findFreeColumn(start.idx, end.idx, music)
       const segmentText = (() => {
         const seg = workingSegments[start.idx]
         if (!seg) return ''
@@ -937,6 +943,7 @@ function OrchestrationPanel({
         startSegmentId: start.id,
         endSegmentId: end.id,
         column: col,
+        ...(music ? { category: 'music' } : {}),
         volume: block.volume ?? 0.5,
         loop: block.loop ?? false,
         loopCrossfade: block.loop ? (block.loopCrossfade ?? 'medium') : undefined,

@@ -140,8 +140,8 @@ describe('branchements (gardes, lecture du code)', () => {
     expect(sb).toContain('const startCol = p.displayColumn ?? p.soundTrack.column')
     expect(sb).toContain('Math.min(p.columnCount - 1, Math.round(startCol + dx / COLUMN_WIDTH))')
   })
-  it('orchestration : la musique n’occupe pas les colonnes des bruitages', () => {
-    expect(orch).toContain('return !isMusic(track) && track.column === c && ts <= endIdx && teR >= startIdx')
+  it('orchestration : la musique n’occupe pas les colonnes des bruitages (ni l’inverse)', () => {
+    expect(orch).toContain('return isMusic(track) === music && track.column === c && ts <= endIdx && teR >= startIdx')
   })
 })
 
