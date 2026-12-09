@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { SFX_COLUMNS, isMusic, musicColumnCount, displayColumn, fromDisplayColumn, placeAtDisplayColumn, zoneDisplayColumns } from './musicZone.js'
+import { SFX_COLUMNS, isMusic, musicColumnCount, displayColumn, fromDisplayColumn, placeAtDisplayColumn, zoneDisplayColumns, timelineLayout, TEXT_MIN_WIDTH, DIVIDER_WIDTH, VFX_ZONE_WIDTH, ROW_LEFT_BORDER } from './musicZone.js'
 import { categoryOf } from '../engine/categoryBus.js'
 import { buildRowLayout, buildSegmentIndex } from './timelineRows.js'
 
@@ -119,9 +119,21 @@ describe('branchements (gardes, lecture du code)', () => {
     expect(tl).toContain('for (const col of zoneDisplayColumns(column, musicColumnCount(soundTracks))) {')
     expect(tl).not.toContain('return track.column === col && startIdx')
   })
-  it('en-tête : « ♪ Musique » au-dessus de ses colonnes', () => {
+  it('en-tête : « ♪ Musique » au-dessus de ses colonnes, « ♪ » seul sur une colonne', () => {
     expect(tl).toContain('<span data-music-zone-header')
     expect(tl).toContain('width: `${musicColumns * COLUMN_WIDTH}px`,')
+    expect(tl).toContain(`{musicColumns > 1 ? '♪ Musique' : '♪'}`)
+  })
+  it('étape 6 bis : en-tête et lignes prennent les mêmes largeurs (texte en px, partie son exacte)', () => {
+    expect(tl).toContain('textColumnWidth: layout.textWidth,')
+    expect(tl.match(/flex: `0 0 \$\{textColumnWidth\}px`/g)).toHaveLength(1)
+    expect(tl).toContain('width: `${textColumnWidth}px`,')
+    expect(tl).toContain('flex: `0 0 ${layout.textWidth + ROW_LEFT_BORDER}px`,')
+    expect(tl).toContain('flex: `1 0 ${layout.soundZoneWidth}px`,')
+    expect(tl).toContain('width: `${VFX_ZONE_WIDTH}px`,')
+    expect(tl.match(/minWidth: `\$\{layout\.boardMinWidth \+ rowsBox\.gutter\}px`/g)).toHaveLength(2)
+    expect(tl).toContain("overflowX: 'auto',")
+    expect(tl).not.toMatch(/dividerPosition\}%/)
   })
   it('un bloc s’affiche et se glisse par sa colonne affichée, jusqu’à la dernière colonne de musique', () => {
     expect(sb).toContain('const left            = (displayColumn ?? soundTrack.column) * COLUMN_WIDTH')
@@ -130,5 +142,36 @@ describe('branchements (gardes, lecture du code)', () => {
   })
   it('orchestration : la musique n’occupe pas les colonnes des bruitages', () => {
     expect(orch).toContain('return !isMusic(track) && track.column === c && ts <= endIdx && teR >= startIdx')
+  })
+})
+
+describe('timelineLayout (étape 6 bis) : la partie son n’est jamais coupée', () => {
+  const son = (n) => (SFX_COLUMNS + n) * 42 + VFX_ZONE_WIDTH
+  it('largeur de la partie son = bruitages + musique + VFX (bordure comprise)', () => {
+    expect(VFX_ZONE_WIDTH).toBe(98)
+    expect(timelineLayout({ rowsWidth: 1000, musicColumns: 1 }).soundZoneWidth).toBe(434)
+    expect(timelineLayout({ rowsWidth: 1000, musicColumns: 3 }).soundZoneWidth).toBe(518)
+  })
+  it('automatique : le texte prend exactement le reste, tout tient pile', () => {
+    for (const n of [1, 2, 3, 5]) for (const w of [900, 1100, 1400]) {
+      const l = timelineLayout({ rowsWidth: w, musicColumns: n })
+      expect(ROW_LEFT_BORDER + l.textWidth + DIVIDER_WIDTH + l.soundZoneWidth).toBe(Math.max(w, l.boardMinWidth))
+      expect(l.soundZoneWidth).toBe(son(n))
+    }
+  })
+  it('trop étroit : le texte garde son minimum et la timeline devient plus large que l’écran (défilement)', () => {
+    const l = timelineLayout({ rowsWidth: 600, musicColumns: 3 })
+    expect(l.textWidth).toBe(TEXT_MIN_WIDTH)
+    expect(l.boardMinWidth).toBe(3 + TEXT_MIN_WIDTH + DIVIDER_WIDTH + 518)
+    expect(l.boardMinWidth).toBeGreaterThan(600)
+  })
+  it('séparateur tiré : le texte garde sa part, mais jamais au point de couper le son', () => {
+    expect(timelineLayout({ rowsWidth: 1000, musicColumns: 1, userPercent: 30 }).textWidth).toBe(300)
+    expect(timelineLayout({ rowsWidth: 1000, musicColumns: 1, userPercent: 80 }).textWidth).toBe(1000 - 3 - 6 - 434)
+    expect(timelineLayout({ rowsWidth: 1000, musicColumns: 1, userPercent: 20 }).textWidth).toBe(TEXT_MIN_WIDTH)
+  })
+  it('pas encore mesuré (largeur 0) : valeurs sûres', () => {
+    const l = timelineLayout({ rowsWidth: 0, musicColumns: 1 })
+    expect(l.textWidth).toBe(TEXT_MIN_WIDTH)
   })
 })

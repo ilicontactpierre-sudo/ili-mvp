@@ -4,7 +4,7 @@ import SoundBlock from './SoundBlock'
 import SoundBlockPanel from './SoundBlockPanel'
 import SoundLibraryPicker from './SoundLibraryPicker'
 import { SEGMENT_HEIGHT, COLUMN_WIDTH, VFX_COLUMN_COUNT, VFX_COLUMN_WIDTH, VFX_TYPES, VFX_COLORS, createVfxTrack } from './constants'
-import { SFX_COLUMNS, musicColumnCount, displayColumn, placeAtDisplayColumn, zoneDisplayColumns } from '../../utils/musicZone.js'
+import { SFX_COLUMNS, musicColumnCount, displayColumn, placeAtDisplayColumn, zoneDisplayColumns, timelineLayout, VFX_ZONE_WIDTH, ROW_LEFT_BORDER } from '../../utils/musicZone.js'
 
 // Zone Musique (09/12/2026) : colonnes de musique à droite des 7 colonnes de bruitages,
 // légèrement teintées ; la dernière est toujours libre (bordure en pointillés).
@@ -291,7 +291,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
   onAddSoundToCell,
   rowHeight,
   rowHeights,
-  dividerPosition,
+  textColumnWidth,
   isDraggingDivider,
   onDividerMouseDown,
   rowRef,
@@ -527,7 +527,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
         setNormalModeHeight(height)
       }
     }
-  }, [isEditing, text, dividerPosition])
+  }, [isEditing, text, textColumnWidth])
 
   const handleClick = (e) => {
     // Mode coupe : couper exactement à la position du clic (la touche est aussi lue sur le clic lui-même)
@@ -611,7 +611,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
       >
         {/* Partie gauche compacte (pause config) */}
         <div style={{
-          flex: `0 0 ${dividerPosition}%`,
+          flex: `0 0 ${textColumnWidth}px`,
           display: 'flex',
           alignItems: 'center',
           gap: '5px',
@@ -718,6 +718,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
                   flexShrink: 0,
                   height: '100%',
                   minHeight: '36px',
+                  boxSizing: 'border-box', // bordure DANS les 42 px : cases alignées sur les blocs et l'en-tête
                   ...soundColumnBorders(colIndex, musicColumns),
                   backgroundColor: isDragTarget
                     ? 'rgba(33, 150, 243, 0.2)'
@@ -833,7 +834,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
         ref={containerRef}
         style={{
           flex: '0 0 auto',
-          width: `${dividerPosition}%`,
+          width: `${textColumnWidth}px`,
           padding: '0.4rem 0.4rem 0.4rem 0.5rem',
           display: 'flex',
           gap: '3px',
@@ -1304,6 +1305,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
                 width: `${COLUMN_WIDTH}px`,
                 flexShrink: 0,
                 height: '100%',
+                boxSizing: 'border-box', // bordure DANS les 42 px : cases alignées sur les blocs et l'en-tête
                 ...soundColumnBorders(colIndex, musicColumns),
                 backgroundColor: isDragTarget
                   ? 'rgba(33, 150, 243, 0.2)'
@@ -1444,7 +1446,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
     prevProps.isDragging === nextProps.isDragging &&
     prevProps.rowHeight === nextProps.rowHeight &&
     prevProps.rowHeights === nextProps.rowHeights &&
-    prevProps.dividerPosition === nextProps.dividerPosition &&
+    prevProps.textColumnWidth === nextProps.textColumnWidth &&
     prevProps.isDraggingDivider === nextProps.isDraggingDivider &&
     prevProps.soundDragColumn === nextProps.soundDragColumn &&
     prevProps.vfxDragColumn === nextProps.vfxDragColumn &&
@@ -1616,7 +1618,8 @@ function UnifiedSegmentsTimeline({
   const [hoveredRow, setHoveredRow] = useState(null)
   const [hoveredSeparator, setHoveredSeparator] = useState(null)
   const [isCmdPressed, setIsCmdPressed] = useState(false)
-  const [dividerPosition, setDividerPosition] = useState(45)
+  // null = automatique (le texte prend toute la place laissée par la partie son) ; sinon % choisi en tirant le séparateur
+  const [dividerPosition, setDividerPosition] = useState(null)
   const [isDraggingDivider, setIsDraggingDivider] = useState(false)
   const [editingSegmentIndex, setEditingSegmentIndex] = useState(null)
   const [editTexts, setEditTexts] = useState({})
@@ -1845,9 +1848,10 @@ function UnifiedSegmentsTimeline({
   useEffect(() => {
     if (!isDraggingDivider) return
     const handleMouseMove = (e) => {
-      if (containerRef.current) {
-        const rect = containerRef.current.getBoundingClientRect()
-        const newPosition = ((e.clientX - rect.left) / rect.width) * 100
+      const el = scrollContainerRef.current
+      if (el && el.clientWidth > 0) {
+        const rect = el.getBoundingClientRect()
+        const newPosition = ((e.clientX - rect.left) / el.clientWidth) * 100
         setDividerPosition(Math.max(20, Math.min(80, newPosition)))
       }
     }
@@ -2578,6 +2582,31 @@ const handleTextSelection = useCallback(() => {
   const segmentIndex = useMemo(() => buildSegmentIndex(segments), [segments])
   // Zone Musique : une colonne libre au bout ; les blocs sont placés par leur colonne affichée.
   const musicColumns = useMemo(() => musicColumnCount(soundTracks), [soundTracks])
+
+  // Largeurs (étape 6 bis) : on mesure la largeur réelle des lignes et ce qui est pris à droite
+  // (minimap, barre de défilement), pour que l'en-tête reste aligné sur les colonnes.
+  const scrollAreaRef = useRef(null)
+  const [rowsBox, setRowsBox] = useState({ width: 0, gutter: 0 })
+  useLayoutEffect(() => {
+    const area = scrollAreaRef.current
+    const rows = scrollContainerRef.current
+    if (!area || !rows) return undefined
+    const measure = () => {
+      const width = rows.clientWidth
+      const gutter = Math.max(0, Math.round(area.getBoundingClientRect().width) - width)
+      setRowsBox(prev => (prev.width === width && prev.gutter === gutter ? prev : { width, gutter }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const observer = new ResizeObserver(measure)
+    observer.observe(area)
+    observer.observe(rows)
+    return () => observer.disconnect()
+  }, [])
+  const layout = useMemo(
+    () => timelineLayout({ rowsWidth: rowsBox.width, musicColumns, userPercent: dividerPosition }),
+    [rowsBox.width, musicColumns, dividerPosition]
+  )
   const soundRows = useMemo(() => buildRowLayout(soundTracks, segments, segmentIndex, SFX_COLUMNS + musicColumns, displayColumn), [soundTracks, segments, segmentIndex, musicColumns])
   const vfxRows = useMemo(() => buildRowLayout(vfxTracks || [], segments, segmentIndex, VFX_COLUMN_COUNT), [vfxTracks, segments, segmentIndex])
   const soundLookup = useMemo(() => buildSoundLookup(soundLibrary), [soundLibrary])
@@ -2630,9 +2659,9 @@ const handleTextSelection = useCallback(() => {
   // En tenant compte de la largeur de la colonne de texte pour un calcul plus précis
   const estimatedRowHeights = useMemo(() => {
     // Estimer le nombre de caractères par ligne en fonction de la largeur de la colonne
-    // La largeur de la colonne segment est dividerPosition% du conteneur
+    // La largeur de la colonne segment vient de timelineLayout (en px)
     // Avec une police system-ui à 0.85rem, on estime ~50-60 chars pour 45% de largeur
-    const charsPerLine = Math.max(30, Math.round((dividerPosition / 45) * 55))
+    const charsPerLine = Math.max(30, Math.round(layout.textWidth / 6))
     const lineHeight = 20 // pixels
     
     return segments.map(segment => {
@@ -2647,7 +2676,7 @@ const handleTextSelection = useCallback(() => {
       const calculatedHeight = 16 + lines * lineHeight // 16px pour le padding (0.5rem top + 0.5rem bottom)
       return Math.max(SEGMENT_HEIGHT, calculatedHeight)
     })
-  }, [segments, dividerPosition])
+  }, [segments, layout.textWidth])
 
   const rowHeights = measuredRowHeights.length === segments.length ? measuredRowHeights : estimatedRowHeights
 
@@ -2694,7 +2723,7 @@ const handleTextSelection = useCallback(() => {
   // la hauteur des lignes non concernées — retirées des dépendances de cette
   // remesure GLOBALE (coûteuse : O(n) reflows). L'édition est gérée par
   // l'effet ciblé juste en dessous.
-  }, [segments, dividerPosition, soundTracks.length, hiddenSegments, isAnyBlockDragging, isAnyVfxDragging, isDraggingSegment])
+  }, [segments, layout.textWidth, soundTracks.length, hiddenSegments, isAnyBlockDragging, isAnyVfxDragging, isDraggingSegment])
 
   // ── Remesure CIBLÉE lors d'un changement de mode édition ──────────────────
   // Ne mesure QUE la ligne qui entre ou sort de l'édition : un double-clic ou
@@ -2920,7 +2949,8 @@ const handleTextSelection = useCallback(() => {
         flexDirection: 'column',
         height: '100%',
         fontFamily: 'system-ui, -apple-system, sans-serif',
-        overflow: 'hidden',
+        overflowX: 'auto',
+        overflowY: 'hidden',
         position: 'relative',
         border: '1px solid #ddd',
         borderRadius: '8px',
@@ -3096,7 +3126,9 @@ const handleTextSelection = useCallback(() => {
       {/* Header colonnes */}
       <div style={{
         display: 'flex',
-        padding: '0.75rem 0',
+        padding: `0.75rem ${rowsBox.gutter}px 0.75rem 0`,
+        minWidth: `${layout.boardMinWidth + rowsBox.gutter}px`,
+        boxSizing: 'border-box',
         backgroundColor: '#f8f9fa',
         borderBottom: '1px solid #ddd',
         fontWeight: 'bold',
@@ -3106,7 +3138,7 @@ const handleTextSelection = useCallback(() => {
       }}>
         {/* Partie Segments du header */}
         <div style={{
-          flex: `0 0 ${dividerPosition}%`,
+          flex: `0 0 ${layout.textWidth + ROW_LEFT_BORDER}px`, // + le liseré gauche des lignes
           padding: '0 1rem',
           display: 'flex',
           alignItems: 'center',
@@ -3135,7 +3167,7 @@ const handleTextSelection = useCallback(() => {
 
         {/* Partie Timeline du header — Audio + VFX côte à côte */}
         <div style={{
-          flex: `0 0 calc(${100 - dividerPosition}% - 6px)`,
+          flex: `1 0 ${layout.soundZoneWidth}px`,
           padding: '0 0 0 1rem',
           display: 'flex',
           alignItems: 'center',
@@ -3156,12 +3188,14 @@ const handleTextSelection = useCallback(() => {
             color: '#4b3bb3',
             background: 'rgba(124,92,255,0.10)',
             borderLeft: '2px solid #c9c0f5',
+            boxSizing: 'border-box',
             whiteSpace: 'nowrap',
             overflow: 'hidden',
-          }}>♪ Musique</span>
+          }} title="Musique">{musicColumns > 1 ? '♪ Musique' : '♪'}</span>
           <span style={{ flex: 1 }} />
           <span style={{
-            width: `${VFX_COLUMN_COUNT * VFX_COLUMN_WIDTH}px`,
+            width: `${VFX_ZONE_WIDTH}px`,
+            boxSizing: 'border-box',
             flexShrink: 0,
             fontSize: '0.8rem',
             color: '#888',
@@ -3173,7 +3207,7 @@ const handleTextSelection = useCallback(() => {
       </div>
 
       {/* Zone scrollable + minimap */}
-      <div style={{ flex: 1, display: 'flex', overflow: 'hidden', position: 'relative' }}>
+      <div ref={scrollAreaRef} style={{ flex: 1, display: 'flex', overflow: 'hidden', position: 'relative', minWidth: `${layout.boardMinWidth + rowsBox.gutter}px` }}>
 
       {/* Contenu scrollable unifié */}
       <div 
@@ -3270,7 +3304,7 @@ const handleTextSelection = useCallback(() => {
                     segments,
                     soundLibrary,
                     soundLookup,
-                    dividerPosition,
+                    textColumnWidth: layout.textWidth,
                     isDraggingDivider,
                     rowVfxTracks: vfxRows[index].tracks,
                     vfxOccupancy: vfxRows[index].occupancy,

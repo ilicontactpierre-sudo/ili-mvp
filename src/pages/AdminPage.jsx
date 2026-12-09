@@ -2275,7 +2275,8 @@ function AdminPage() {
       }}>
         <div style={{ 
           width: '100%', 
-          maxWidth: '800px',
+          // Histoire ouverte sur ordinateur (hors Split) : plus large, pour la timeline et sa zone Musique (09/12/2026)
+          maxWidth: !isMobile && !isSplitView && activeSegments.length > 0 ? '1200px' : '800px',
         }}>
 {/* Nouvelle histoire */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
