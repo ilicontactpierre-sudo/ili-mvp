@@ -83,6 +83,7 @@ export function archiveAsVersion(storage, keys, snapshot, now = Date.now()) {
     const entry = {
       ...rest,
       id: `v_${now}_${Math.random().toString(36).slice(2, 7)}`,
+      kind: 'aside',
       name: asideVersionName(snapshot.savedAt),
     }
     const next = [entry, ...list]
@@ -362,4 +363,26 @@ export function rememberSlug(storage, base, slug) {
   if (slugs.includes(slug) && works[base]) return true
   works[base] = { ...w, slugs: [...slugs, slug].slice(-30) }
   return writeWorks(storage, works)
+}
+
+// ── Menu des versions : numérotation et filtre (étape 4 bis) ──────────────────
+// Un « brouillon » est un brouillon de secours rangé par « Ignorer » ; le reste,
+// ce sont les versions enregistrées par « 💾 Sauvegarder ».
+export const isDraftEntry = (v) => Boolean(v) && (v.kind === 'aside' || /^Brouillon mis de côté/.test(v.name || ''))
+
+// Numéro suivant = le plus grand « Version N » + 1 (et non plus le nombre d'entrées,
+// qui baisse quand on supprime et compte aussi les brouillons rangés).
+export function nextVersionName(list) {
+  let max = 0
+  for (const v of normalizeVersions(list)) {
+    const m = /^Version (\d+)$/.exec((v.name || '').trim())
+    if (m && !isDraftEntry(v)) max = Math.max(max, Number(m[1]))
+  }
+  return `Version ${max + 1}`
+}
+
+export function filterVersions(list, filter) {
+  if (filter === 'versions') return list.filter(v => !isDraftEntry(v))
+  if (filter === 'drafts') return list.filter(isDraftEntry)
+  return list
 }

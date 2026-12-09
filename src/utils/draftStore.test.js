@@ -8,6 +8,7 @@ import {
   formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged,
   WORKS_KEY, newWorkBase, isLegacySlugBase, readWorks, workSummary, ensureWorksIndex, findWorkForSlug,
   touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay, normalizeVersions, updateVersions, rememberSlug,
+  isDraftEntry, nextVersionName, filterVersions,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -514,5 +515,56 @@ describe('branchements de l’étape 4 (gardes)', () => {
     expect(dm).toContain("new BroadcastChannel('ili-admin')")
     expect(dm).toContain('if (now - o.at > 15000)')
     expect(dm).toContain("{otherTabs !== 'none' && (")
+  })
+})
+
+// ── Étape 4 bis : numérotation et filtre du menu des versions ─────────────────
+describe('numérotation des versions', () => {
+  const V = (name, extra = {}) => ({ id: name, name, ...extra })
+  it('le plus grand « Version N » + 1, même après une suppression (signalé par Pierre)', () => {
+    expect(nextVersionName([V('Version 11'), V('Version 9')])).toBe('Version 12')   // V10 supprimée
+    expect(nextVersionName([V('Version 11'), V('Version 10'), V('Version 9')])).toBe('Version 12')
+  })
+  it('les brouillons rangés et les noms personnalisés ne comptent pas', () => {
+    expect(nextVersionName([V('Brouillon mis de côté le 01/12 à 10:00', { kind: 'aside' }), V('Version 2'), V('Avant la fin')])).toBe('Version 3')
+    expect(nextVersionName([V('Version 7', { kind: 'aside' }), V('Version 2')])).toBe('Version 3')
+  })
+  it('liste vide, ou seulement des noms personnalisés : Version 1', () => {
+    expect(nextVersionName([])).toBe('Version 1')
+    expect(nextVersionName(null)).toBe('Version 1')
+    expect(nextVersionName([V('Ma version')])).toBe('Version 1')
+  })
+  it('vieilles versions sans nom : comptées avec le nom qu’affiche l’admin', () => {
+    expect(nextVersionName([{ savedAt: 'x' }, { savedAt: 'y' }])).toBe('Version 3')
+  })
+})
+
+describe('filtre du menu des versions', () => {
+  const list = [
+    { id: 'a', name: 'Version 3' },
+    { id: 'b', name: 'Brouillon mis de côté le 01/12 à 10:00', kind: 'aside' },
+    { id: 'c', name: 'Brouillon mis de côté le 03/09 à 09:32' },          // rangé avant l'étape 4 bis
+    { id: 'd', name: 'Renommé', kind: 'aside' },
+  ]
+  it('reconnaît les brouillons rangés (marqués ou à leur nom)', () => {
+    expect(list.map(isDraftEntry)).toEqual([false, true, true, true])
+    expect(isDraftEntry(null)).toBe(false)
+  })
+  it('Tout / Versions / Brouillons', () => {
+    expect(filterVersions(list, 'all').map(v => v.id)).toEqual(['a', 'b', 'c', 'd'])
+    expect(filterVersions(list, 'versions').map(v => v.id)).toEqual(['a'])
+    expect(filterVersions(list, 'drafts').map(v => v.id)).toEqual(['b', 'c', 'd'])
+  })
+  it('« Ignorer » marque le brouillon rangé', () => {
+    const st = fakeStorage()
+    archiveAsVersion(st, K, snap(2))
+    expect(read(st, K.history)[0].kind).toBe('aside')
+  })
+  it('branchements', () => {
+    const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+    expect(dm).toContain('name: nextVersionName(existing),')
+    expect(dm).not.toContain('`Version ${existing.length + 1}`')
+    expect(dm).toContain('{shownVersions.map((v) => (')
+    expect(dm).toContain('const shownVersions = draftCount > 0 ? filterVersions(versions, versionFilter) : versions')
   })
 })

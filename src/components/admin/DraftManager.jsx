@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS,
   copyFileName, depsChanged, hasContent, touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay,
-  normalizeVersions, updateVersions,
+  normalizeVersions, updateVersions, isDraftEntry, nextVersionName, filterVersions,
 } from '../../utils/draftStore.js'
 function DraftManager({
   title,
@@ -79,6 +79,9 @@ function DraftManager({
     }
   }, [draftKey, versionsKey, openNonce])
   // ── Étape 4 : autres travaux, « Reprendre », deux onglets ──
+  const [versionFilter, setVersionFilter] = useState('all')   // 'all' | 'versions' | 'drafts'
+  const draftCount = versions.filter(isDraftEntry).length
+  const shownVersions = draftCount > 0 ? filterVersions(versions, versionFilter) : versions
   const [otherWorks, setOtherWorks] = useState([])
   const [showOtherWorks, setShowOtherWorks] = useState(false)
   const [mountBase] = useState(base)
@@ -252,7 +255,7 @@ function DraftManager({
       const existing = JSON.parse(localStorage.getItem(vKey) || '[]')
       const entry = {
         id: `v_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-        name: `Version ${existing.length + 1}`,
+        name: nextVersionName(existing),
         ...snapshot,
       }
       const next = [entry, ...existing]
@@ -568,6 +571,27 @@ function DraftManager({
                 }}>
                   Versions de cette histoire ({versions.length})
                 </div>
+                {/* Filtre, seulement s'il y a des brouillons rangés parmi les versions. */}
+                {draftCount > 0 && (
+                  <div role="group" aria-label="Afficher" style={{
+                    display: 'flex', gap: '0.25rem', padding: '0.45rem 0.75rem',
+                    borderBottom: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary)'
+                  }}>
+                    {[
+                      ['all', 'Tout', versions.length],
+                      ['versions', 'Versions', versions.length - draftCount],
+                      ['drafts', 'Brouillons', draftCount],
+                    ].map(([key, label, n]) => (
+                      <button key={key} onClick={() => setVersionFilter(key)} aria-pressed={versionFilter === key} style={{
+                        flex: 1, padding: '0.3rem 0.4rem', fontSize: '0.75rem', borderRadius: '4px', cursor: 'pointer',
+                        border: '1px solid ' + (versionFilter === key ? 'var(--color-primary)' : 'var(--color-border)'),
+                        backgroundColor: versionFilter === key ? 'rgba(99,102,241,0.18)' : 'transparent',
+                        color: versionFilter === key ? 'var(--color-text)' : 'var(--color-text-secondary)',
+                        fontWeight: versionFilter === key ? 600 : 400
+                      }}>{label} ({n})</button>
+                    ))}
+                  </div>
+                )}
                 {versions.length > 15 && (
                   <div style={{
                     padding: '0.5rem 0.75rem', fontSize: '0.72rem', color: '#b8860b',
@@ -581,7 +605,12 @@ function DraftManager({
                     Aucune version enregistrée. Clique sur "💾 Sauvegarder".
                   </div>
                 )}
-                {versions.map((v) => (
+                {versions.length > 0 && shownVersions.length === 0 && (
+                  <div style={{ padding: '1rem', textAlign: 'center', color: 'var(--color-text-secondary)', fontSize: '0.8125rem' }}>
+                    {versionFilter === 'drafts' ? 'Aucun brouillon rangé.' : 'Aucune version enregistrée.'}
+                  </div>
+                )}
+                {shownVersions.map((v) => (
                   <div key={v.id} style={{
                     padding: '0.5rem 0.75rem',
                     borderBottom: '1px solid var(--color-border)',
@@ -603,7 +632,17 @@ function DraftManager({
                       </div>
                     ) : (
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                        <div style={{ fontWeight: 500 }}>{v.name}</div>
+                        <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
+                          {isDraftEntry(v) && (
+                            <span style={{
+                              flexShrink: 0, padding: '0 0.4rem', borderRadius: '999px', fontSize: '0.68rem', fontWeight: 500,
+                              color: '#f5b754', border: '1px solid rgba(245,183,84,0.45)'
+                            }}>brouillon</span>
+                          )}
+                          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }} title={v.name}>
+                            {isDraftEntry(v) ? v.name.replace(/^Brouillon (?=mis de côté)/, '') : v.name}
+                          </span>
+                        </div>
                         <button onClick={() => startRename(v)} title="Renommer" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.8rem', color: 'var(--color-text-secondary)' }}>✏️</button>
                       </div>
                     )}
