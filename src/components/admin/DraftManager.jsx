@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS,
   copyFileName, depsChanged, hasContent, touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay,
-  normalizeVersions, updateVersions, isDraftEntry, nextVersionName, filterVersions,
+  normalizeVersions, updateVersions, isDraftEntry, nextVersionName, filterVersions, userContentSignature,
 } from '../../utils/draftStore.js'
 function DraftManager({
   title,
@@ -24,6 +24,7 @@ function DraftManager({
   workBase = '',
   openNonce = 0,
   onOpenWork,
+  apiRef,
   onRestore,
   onOpenPreview,
   isSplitView = false,
@@ -35,6 +36,9 @@ function DraftManager({
   const dirtySinceRef = useRef(null)
   const saveErrorRef = useRef(null)
   const autoSaveDueRef = useRef(null)
+  // Contenu de référence (dernière ouverture ou sauvegarde) : le voyant ne passe à
+  // « Modifié » que si le contenu en diffère vraiment (voir userContentSignature).
+  const baselineSigRef = useRef(null)
   const [saveStatus, setSaveStatus] = useState(() => computeSaveStatus({ now: 0, openedFromPublished }))
   const [showVersions, setShowVersions] = useState(false)
   const [versions, setVersions] = useState([])
@@ -193,11 +197,12 @@ function DraftManager({
   }, [refreshStatus])
   // Une écriture du brouillon a réussi, ou a échoué : le voyant suit.
   const markSaved = useCallback(() => {
+    baselineSigRef.current = userContentSignature(createSnapshot({ withPasted: true }))
     lastSavedRef.current = new Date()
     dirtySinceRef.current = null
     saveErrorRef.current = null
     refreshStatus()
-  }, [refreshStatus])
+  }, [refreshStatus, createSnapshot])
   const markFailed = useCallback((kind) => {
     saveErrorRef.current = saveErrorRef.current || { kind, since: dirtySinceRef.current || new Date() }
     refreshStatus()
@@ -208,6 +213,7 @@ function DraftManager({
     const res = settlePendingDraft(localStorage, draftKeys(snapshotDataRef.current.base), current)
     settledRef.current = true
     holdRef.current = res.hold
+    baselineSigRef.current = userContentSignature(current)
     // Histoire (ou slug) changée : aucune sauvegarde encore sous ce nom. Un travail déjà
     // modifié et pas encore sauvegardé reste « modifié » (ex. : on tape le titre).
     lastSavedRef.current = null
@@ -290,7 +296,10 @@ function DraftManager({
     const changed = depsChanged(saveDepsRef.current, deps)
     saveDepsRef.current = deps
     if (!changed) return
-    if (settledRef.current && !dirtySinceRef.current) dirtySinceRef.current = new Date()
+    if (settledRef.current && !dirtySinceRef.current &&
+        userContentSignature(createSnapshot({ withPasted: true })) !== baselineSigRef.current) {
+      dirtySinceRef.current = new Date()
+    }
     if (autoSaveTimerRef.current) return
     const tick = () => {
       autoSaveTimerRef.current = null
@@ -302,12 +311,25 @@ function DraftManager({
     }
     autoSaveTimerRef.current = setTimeout(tick, 30000)
     autoSaveDueRef.current = Date.now() + 30000
-  }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft])
+  }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft, createSnapshot])
   useEffect(() => {
     function handleBeforeUnload() { saveAutoDraft() }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
   }, [saveAutoDraft])
+  // Étape 5 : « Sauvegarder d'abord » (panneau de publication) crée une version nommée.
+  useEffect(() => {
+    const onSaveSignal = () => { saveNewVersion() }
+    window.addEventListener('ili-save-draft', onSaveSignal)
+    return () => window.removeEventListener('ili-save-draft', onSaveSignal)
+  }, [saveNewVersion])
+  // Étape 5 : l'admin met le travail en cours à l'abri avant d'en changer (Charger,
+  // Nouvelle histoire). flush() renvoie false si la sauvegarde a échoué.
+  useEffect(() => {
+    if (!apiRef) return undefined
+    apiRef.current = { flush: saveAutoDraft }
+    return () => { apiRef.current = null }
+  }, [apiRef, saveAutoDraft])
   // Copie de secours : un fichier .json enregistré sur l'ordinateur, sans réseau.
   const handleDownloadCopy = () => {
     try {

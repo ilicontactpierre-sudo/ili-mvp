@@ -386,3 +386,24 @@ export function filterVersions(list, filter) {
   if (filter === 'drafts') return list.filter(isDraftEntry)
   return list
 }
+
+// Ce qui compte pour dire « Modifié » au voyant : le contenu, sans les drapeaux
+// « muted » / « broken » des blocs son, que l'admin recalcule tout seul quand la
+// bibliothèque de sons arrive (ce n'est pas une modification de Pierre).
+function withoutSoundFlags(tracks) {
+  return (Array.isArray(tracks) ? tracks : []).map((t) => {
+    if (!t || typeof t !== 'object') return t
+    const rest = { ...t }
+    delete rest.muted
+    delete rest.broken
+    return rest
+  })
+}
+export function userContentSignature(s) {
+  if (!s) return ''
+  return contentSignature({
+    ...s,
+    soundTracks: withoutSoundFlags(s.soundTracks),
+    parts: (Array.isArray(s.parts) ? s.parts : []).map(p => (p && typeof p === 'object' ? { ...p, soundTracks: withoutSoundFlags(p.soundTracks) } : p)),
+  })
+}

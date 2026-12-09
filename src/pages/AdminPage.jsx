@@ -969,6 +969,17 @@ function AdminPage() {
   // versions), et compteur d'ouvertures (chaque ouverture fait réexaminer le brouillon).
   const [workBase, setWorkBase] = useState(() => newWorkBase())
   const [openNonce, setOpenNonce] = useState(0)
+  // Étape 5 : DraftManager y range flush(), qui sauvegarde le travail en cours.
+  const draftApiRef = useRef(null)
+  // Avant de changer de travail : sauvegarder celui en cours. Il reste ensuite dans
+  // Versions › Autres travaux. On ne demande confirmation que si la sauvegarde échoue.
+  const leaveCurrentWork = () => {
+    const ok = draftApiRef.current?.flush ? draftApiRef.current.flush() : true
+    return ok || window.confirm(
+      "Le travail en cours n'a pas pu être sauvegardé (stockage plein).\n\n" +
+      'Continuer quand même ? Les modifications non sauvegardées seraient perdues.'
+    )
+  }
   const [granularity, setGranularity] = useState(5)
   const [isCutting, setIsCutting] = useState(false)
   const [segments, setSegments] = useState([])
@@ -1591,6 +1602,7 @@ function AdminPage() {
 
   // Charger une histoire depuis StoryLoader
   const handleLoadStory = (storyData) => {
+    if (!leaveCurrentWork()) return
     setOpenedFromPublished(true)
     // Le travail déjà passé par ce slug (même renommé depuis), sinon un nouveau.
     const loadedSlug = storyData.id || storyData.slug || ''
@@ -1960,6 +1972,7 @@ function AdminPage() {
 
   // Réinitialiser pour une nouvelle histoire
   const handleNewStory = () => {
+    if (!leaveCurrentWork()) return
     setOpenedFromPublished(false)
     setWorkBase(newWorkBase())
     setOpenNonce(n => n + 1)
@@ -2282,6 +2295,7 @@ function AdminPage() {
         workBase={workBase}
         openNonce={openNonce}
         onOpenWork={handleOpenWork}
+        apiRef={draftApiRef}
         onRestore={handleRestoreSnapshot}
         isSplitView={isSplitView}
         onToggleSplit={() => setIsSplitView(v => !v)}
@@ -2302,23 +2316,8 @@ function AdminPage() {
           maxWidth: '800px',
         }}>
 {/* Nouvelle histoire */}
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '1rem' }}>
-            <button
-              onClick={handleNewStory}
-              style={{
-                padding: '0.6rem 1.25rem',
-                fontSize: '0.9rem',
-                backgroundColor: '#fff',
-                color: '#333',
-                border: '1px solid #ccc',
-                borderRadius: '4px',
-                cursor: 'pointer',
-              }}
-            >
-              ＋ Nouvelle histoire
-            </button>
-          </div>
-
+          {/* Lot sérénité, étape 5 : le « Nouvelle histoire » du haut a été retiré ;
+              il reste celui du panneau de publication, avec sa fenêtre de choix. */}
           {/* 2. StoryLoader (section collapsible) */}
           <StoryLoader
             onLoadStory={handleLoadStory}

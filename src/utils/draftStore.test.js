@@ -8,7 +8,7 @@ import {
   formatClock, formatAgo, computeSaveStatus, STATUS_COLORS, copyFileName, depsChanged,
   WORKS_KEY, newWorkBase, isLegacySlugBase, readWorks, workSummary, ensureWorksIndex, findWorkForSlug,
   touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay, normalizeVersions, updateVersions, rememberSlug,
-  isDraftEntry, nextVersionName, filterVersions,
+  isDraftEntry, nextVersionName, filterVersions, userContentSignature,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -296,7 +296,8 @@ describe('branchements du voyant (gardes)', () => {
     const eff = dm.slice(dm.indexOf('// Une écriture ratée est retentée'), dm.indexOf('useEffect(() => {\n    function handleBeforeUnload'))
     expect(eff).toContain('if (!saveAutoDraft()) {')
     expect(eff).toContain('autoSaveTimerRef.current = setTimeout(tick, 30000)')
-    expect(eff).toContain('if (settledRef.current && !dirtySinceRef.current) dirtySinceRef.current = new Date()')
+    expect(eff).toContain('if (settledRef.current && !dirtySinceRef.current &&')
+    expect(eff).toContain('dirtySinceRef.current = new Date()')
   })
   it('bandeau rouge : copie à télécharger et place à libérer, puis nouvel essai', () => {
     const ban = dm.slice(dm.indexOf("{saveStatus.tone === 'error' && ("))
@@ -310,8 +311,8 @@ describe('branchements du voyant (gardes)', () => {
   })
   it('l’admin dit si l’histoire vient de la liste publiée', () => {
     expect(admin).toContain('openedFromPublished={openedFromPublished}')
-    for (const h of ['const handleLoadStory = (storyData) => {\n    setOpenedFromPublished(true)',
-                     'const handleNewStory = () => {\n    setOpenedFromPublished(false)',
+    for (const h of ['const handleLoadStory = (storyData) => {\n    if (!leaveCurrentWork()) return\n    setOpenedFromPublished(true)',
+                     'const handleNewStory = () => {\n    if (!leaveCurrentWork()) return\n    setOpenedFromPublished(false)',
                      'const handleRestoreSnapshot = (snapshot) => {\n    setOpenedFromPublished(false)']) expect(admin).toContain(h)
   })
 })
@@ -566,5 +567,69 @@ describe('filtre du menu des versions', () => {
     expect(dm).not.toContain('`Version ${existing.length + 1}`')
     expect(dm).toContain('{shownVersions.map((v) => (')
     expect(dm).toContain('const shownVersions = draftCount > 0 ? filterVersions(versions, versionFilter) : versions')
+  })
+})
+
+// ── Étape 5 : sauvegarder puis nouvelle histoire, mise à l'abri, panneau rangé ──
+describe('branchements de l’étape 5 (gardes)', () => {
+  const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+  const admin = readFileSync(new URL('../pages/AdminPage.jsx', import.meta.url), 'utf8')
+  const panel = readFileSync(new URL('../components/admin/PublishPanel.jsx', import.meta.url), 'utf8')
+  it('le signal « ili-save-draft » crée une version nommée', () => {
+    expect(dm).toContain("window.addEventListener('ili-save-draft', onSaveSignal)")
+    expect(dm).toContain('const onSaveSignal = () => { saveNewVersion() }')
+    expect(admin).toContain("window.dispatchEvent(new CustomEvent('ili-save-draft'))")
+  })
+  it('Charger et Nouvelle histoire sauvegardent d’abord le travail en cours ; confirmation seulement si ça échoue', () => {
+    expect(dm).toContain('apiRef.current = { flush: saveAutoDraft }')
+    expect(admin).toContain('apiRef={draftApiRef}')
+    const leave = admin.slice(admin.indexOf('const leaveCurrentWork'), admin.indexOf('const leaveCurrentWork') + 500)
+    expect(leave).toContain('draftApiRef.current.flush()')
+    expect(leave).toMatch(/return ok \|\| window\.confirm\(/)
+    for (const h of ['const handleLoadStory = (storyData) => {', 'const handleNewStory = () => {']) {
+      expect(admin).toContain(h + '\n    if (!leaveCurrentWork()) return')
+    }
+  })
+  it('un seul « Nouvelle histoire » (celui du panneau) et un seul « Publier »', () => {
+    expect(admin).not.toContain('＋ Nouvelle histoire')
+    expect(panel.match(/onClick=\{handleAutoPublish\}/g)).toHaveLength(1)
+    expect(panel).not.toContain("Publier (visible sur l'accueil)")
+    expect(panel).toContain("Elle sera visible sur l'accueil.")
+  })
+  it('export JSON et instructions repliés sous « Avancé », fermé par défaut', () => {
+    expect(panel).toContain('const [showAdvanced, setShowAdvanced] = useState(false)')
+    const adv = panel.slice(panel.indexOf('{showAdvanced && ('))
+    expect(adv.indexOf('onClick={handleGenerateJson}')).toBeGreaterThan(-1)
+    expect(adv.indexOf('{/* Instructions */}')).toBeGreaterThan(-1)
+    expect(panel.indexOf('onClick={handleGenerateJson}')).toBeGreaterThan(panel.indexOf('{showAdvanced && ('))
+  })
+  it('la fenêtre « Nouvelle histoire » ne prétend plus que le travail sera perdu', () => {
+    expect(panel).not.toContain('Les modifications non sauvegardées seront perdues.')
+    expect(panel).toContain('Versions › Autres travaux')
+  })
+})
+
+describe('voyant : la correction automatique des sons n’est pas une modification', () => {
+  const t = (over = {}) => ({ id: 't1', soundId: 'porte', startSegmentId: 's0', volume: 0.35, ...over })
+  it('muted / broken ignorés, partout (histoire simple et parties)', () => {
+    const a = snap(2, 'P', { soundTracks: [t({ muted: true })], parts: [{ id: 'p', soundTracks: [t({ broken: true, muted: true })] }] })
+    const b = snap(2, 'P', { soundTracks: [t({ muted: false })], parts: [{ id: 'p', soundTracks: [t()] }] })
+    expect(userContentSignature(a)).toBe(userContentSignature(b))
+    expect(sameContent(a, b)).toBe(false)             // le brouillon, lui, garde ces drapeaux
+  })
+  it('tout autre changement de bloc son compte', () => {
+    expect(userContentSignature(snap(2, 'P', { soundTracks: [t()] }))).not.toBe(userContentSignature(snap(2, 'P', { soundTracks: [t({ volume: 0.5 })] })))
+    expect(userContentSignature(snap(2, 'P', { soundTracks: [t()] }))).not.toBe(userContentSignature(snap(2, 'P', { soundTracks: [] })))
+  })
+  it('valeurs inattendues : pas de plantage', () => {
+    expect(userContentSignature(null)).toBe('')
+    expect(() => userContentSignature({ soundTracks: [null, 3], parts: [null] })).not.toThrow()
+  })
+  it('branchements', () => {
+    const dm = readFileSync(new URL('../components/admin/DraftManager.jsx', import.meta.url), 'utf8')
+    expect(dm).toContain('userContentSignature(createSnapshot({ withPasted: true })) !== baselineSigRef.current')
+    expect(dm).toContain('baselineSigRef.current = userContentSignature(current)')
+    const ms = dm.slice(dm.indexOf('const markSaved = useCallback'), dm.indexOf('const markFailed'))
+    expect(ms).toContain('baselineSigRef.current = userContentSignature(')
   })
 })

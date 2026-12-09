@@ -28,6 +28,8 @@ function PublishPanel({
   const [copyButtonText, setCopyButtonText] = useState('📋 Copier le JSON')
   const [publishStatus, setPublishStatus] = useState('unknown') // 'new', 'update', 'unknown'
   const [showInstructions, setShowInstructions] = useState(true)
+  // Lot sérénité, étape 5 : export JSON manuel et instructions repliés sous « Avancé ».
+  const [showAdvanced, setShowAdvanced] = useState(false)
   const [existingStories, setExistingStories] = useState([])
   const [showNewStoryConfirm, setShowNewStoryConfirm] = useState(false)
   
@@ -583,7 +585,7 @@ function PublishPanel({
   return (
     <div style={styles.container}>
       <h2 style={styles.title}>
-        Publication / Export
+        Publication
       </h2>
 
       {/* Statut de publication */}
@@ -619,7 +621,7 @@ function PublishPanel({
           marginBottom: '1rem'
         }}>
           La publication automatique nécessite le déploiement Vercel.
-          En local, utilise l'export JSON manuel ci-dessous.
+          En local, utilise l'export JSON manuel (section « Avancé » ci-dessous).
         </div>
       )}
 
@@ -646,113 +648,119 @@ function PublishPanel({
         />
       )}
 
-      {/* Boutons d'export et publication rapide */}
-      <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-        <button
-          onClick={handleGenerateJson}
-          disabled={isPublishDisabled}
-          style={{
-            ...styles.button.secondary,
-            fontSize: '0.75rem',
-            padding: '0.5rem 1rem'
-          }}
-        >
-          📋 Générer le JSON (export manuel)
-        </button>
-        
-        {/* Bouton de publication rapide */}
-        {autoPublishStatus === 'idle' && (
-          <button
-            onClick={handleAutoPublish}
-            disabled={isPublishDisabled}
-            style={{
-              ...styles.button.secondary,
-              fontSize: '0.75rem',
-              padding: '0.5rem 1rem',
-              backgroundColor: isPublishDisabled ? 'rgba(255,255,255,0.06)' : 'rgba(40,167,69,0.2)',
-              color: isPublishDisabled ? 'rgba(255,255,255,0.7)' : 'rgba(40,167,69,0.9)',
-              border: isPublishDisabled ? '1px solid rgba(255,255,255,0.12)' : '1px solid rgba(40,167,69,0.3)'
-            }}
-            title="Publie l'histoire et la rend visible sur la page d'accueil"
-          >
-            ✨ Publier (visible sur l'accueil)
-          </button>
-        )}
-      </div>
-
-      {/* JSON généré */}
-      {generatedJson && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
-          <textarea
-            value={generatedJson}
-            readOnly
-            rows={15}
-            style={styles.textarea}
-          />
-          <button
-            onClick={handleCopyJson}
-            style={styles.button.copy}
-          >
-            {copyButtonText}
-          </button>
+      {autoPublishStatus === 'idle' && (
+        <div style={{ marginTop: '0.5rem', textAlign: 'center', fontSize: '0.8125rem', color: 'rgba(255,255,255,0.55)' }}>
+          Elle sera visible sur l'accueil.
         </div>
       )}
 
-      {/* Instructions */}
-      <div style={styles.instructions.container}>
+      {/* Avancé : export JSON manuel et ses instructions (repliés par défaut) */}
+      <div style={{ marginTop: '1.5rem', border: '1px solid rgba(255,255,255,0.12)', borderRadius: '6px' }}>
         <button
-          onClick={() => setShowInstructions(!showInstructions)}
-          style={styles.instructions.header}
+          onClick={() => setShowAdvanced(!showAdvanced)}
+          aria-expanded={showAdvanced}
+          style={{
+            width: '100%', display: 'flex', alignItems: 'center', gap: '0.5rem',
+            padding: '0.65rem 0.85rem', background: 'transparent', border: 'none', cursor: 'pointer',
+            color: 'rgba(255,255,255,0.75)', fontSize: '0.8125rem', textAlign: 'left'
+          }}
         >
-          ℹ Instructions de publication
+          Avancé
+          <span style={{ color: 'rgba(255,255,255,0.45)' }}>— export JSON manuel et ses instructions</span>
           <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
-            {showInstructions ? '▲' : '▾'}
+            {showAdvanced ? '▲' : '▾'}
           </span>
         </button>
+        {showAdvanced && (
+          <div style={{ padding: '0 0.85rem 0.85rem' }}>
+            <button
+              onClick={handleGenerateJson}
+              disabled={isPublishDisabled}
+              style={{
+                ...styles.button.secondary,
+                fontSize: '0.75rem',
+                padding: '0.5rem 1rem'
+              }}
+            >
+              📋 Générer le JSON (export manuel)
+            </button>
 
-        {showInstructions && (
-          <div style={styles.instructions.content}>
-            <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
-              <strong style={{ color: 'rgba(255,255,255,0.85)' }}>1.</strong>{' '}
-              Le JSON a été copié dans ton presse-papiers.
-            </div>
+            {/* JSON généré */}
+            {generatedJson && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
+                <textarea
+                  value={generatedJson}
+                  readOnly
+                  rows={15}
+                  style={styles.textarea}
+                />
+                <button
+                  onClick={handleCopyJson}
+                  style={styles.button.copy}
+                >
+                  {copyButtonText}
+                </button>
+              </div>
+            )}
 
-            <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
-              <strong style={{ color: 'rgba(255,255,255,0.85)' }}>2.</strong>{' '}
-              Ouvre ou crée le fichier :
-              <code style={styles.instructions.code}>
-                /public/stories/{slug || '[slug]'}.json
-              </code>
-              Colle-y le JSON et sauvegarde.
-            </div>
+            {/* Instructions */}
+            <div style={styles.instructions.container}>
+              <button
+                onClick={() => setShowInstructions(!showInstructions)}
+                style={styles.instructions.header}
+              >
+                ℹ Instructions de publication
+                <span style={{ marginLeft: 'auto', fontSize: '0.75rem', color: 'rgba(255,255,255,0.5)' }}>
+                  {showInstructions ? '▲' : '▾'}
+                </span>
+              </button>
 
-            <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
-              <strong style={{ color: 'rgba(255,255,255,0.85)' }}>3.</strong>{' '}
-              Si c'est une nouvelle histoire, ajoute-la dans :
-              <code style={styles.instructions.code}>
-                /public/stories/index.json
-              </code>
-              Format d'une entrée :
-              <code style={styles.instructions.code}>
-                {`{ "id": "${slug || '[slug]'}", "title": "${title || '[titre]'}", "author": "${author || '[auteur]'}" }`}
-              </code>
-            </div>
+              {showInstructions && (
+                <div style={styles.instructions.content}>
+                  <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
+                    <strong style={{ color: 'rgba(255,255,255,0.85)' }}>1.</strong>{' '}
+                    Le JSON a été copié dans ton presse-papiers.
+                  </div>
 
-            <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
-              <strong style={{ color: 'rgba(255,255,255,0.85)' }}>4.</strong>{' '}
-              Dans le terminal, lance :
-              <code style={{
-                ...styles.instructions.code,
-                backgroundColor: 'rgba(0,0,0,0.3)',
-                border: '1px solid rgba(255,255,255,0.04)'
-              }}>
-                git add . && git commit -m "story: {title}" && git push
-              </code>
-            </div>
+                  <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
+                    <strong style={{ color: 'rgba(255,255,255,0.85)' }}>2.</strong>{' '}
+                    Ouvre ou crée le fichier :
+                    <code style={styles.instructions.code}>
+                      /public/stories/{slug || '[slug]'}.json
+                    </code>
+                    Colle-y le JSON et sauvegarde.
+                  </div>
 
-            <div style={{ color: 'rgba(255,255,255,0.5)', fontStyle: 'italic' }}>
-              <strong style={{ color: 'rgba(255,255,255,0.7)' }}>5.</strong>{' '}
-              Vercel redéploie automatiquement. Ton histoire sera en ligne dans ~30 secondes.
+                  <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
+                    <strong style={{ color: 'rgba(255,255,255,0.85)' }}>3.</strong>{' '}
+                    Si c'est une nouvelle histoire, ajoute-la dans :
+                    <code style={styles.instructions.code}>
+                      /public/stories/index.json
+                    </code>
+                    Format d'une entrée :
+                    <code style={styles.instructions.code}>
+                      {`{ "id": "${slug || '[slug]'}", "title": "${title || '[titre]'}", "author": "${author || '[auteur]'}" }`}
+                    </code>
+                  </div>
+
+                  <div style={{ marginBottom: '1rem', color: 'rgba(255,255,255,0.65)' }}>
+                    <strong style={{ color: 'rgba(255,255,255,0.85)' }}>4.</strong>{' '}
+                    Dans le terminal, lance :
+                    <code style={{
+                      ...styles.instructions.code,
+                      backgroundColor: 'rgba(0,0,0,0.3)',
+                      border: '1px solid rgba(255,255,255,0.04)'
+                    }}>
+                      git add . && git commit -m "story: {title}" && git push
+                    </code>
+                  </div>
+
+                  <div style={{ color: 'rgba(255,255,255,0.5)', fontStyle: 'italic' }}>
+                    <strong style={{ color: 'rgba(255,255,255,0.7)' }}>5.</strong>{' '}
+                    Vercel redéploie automatiquement. Ton histoire sera en ligne dans ~30 secondes.
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -776,20 +784,21 @@ function PublishPanel({
               Commencer une nouvelle histoire ?
             </div>
             <div style={styles.confirmDialog.text}>
-              Les modifications non sauvegardées seront perdues.
+              Ton travail en cours est sauvegardé et reste dans Versions › Autres travaux.
+              « Créer une version » en garde aussi une version nommée.
             </div>
             <div style={styles.confirmDialog.buttons}>
               <button
                 onClick={handleSaveAndNewStory}
                 style={styles.confirmDialog.buttonPrimary}
               >
-                Sauvegarder d'abord
+                Créer une version
               </button>
               <button
                 onClick={handleContinueWithoutSave}
                 style={styles.confirmDialog.buttonSecondary}
               >
-                Continuer sans sauvegarder
+                Continuer
               </button>
               <button
                 onClick={handleCancelNewStory}
