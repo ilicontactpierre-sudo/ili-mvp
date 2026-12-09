@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { playClicSettings } from '../App.jsx'
 import { safeInset } from '../utils/safeArea.js'
 import { loadMoinsEffets, saveMoinsEffets, applyMoinsEffets } from '../utils/moinsEffets.js'
+import { loadSoundPrefs, saveSoundPrefs } from '../utils/soundCategories.js'
 import ReaderSwitch from './ReaderSwitch.jsx'
 import { createUiSound } from '../utils/uiSounds.js'
 import { truncatePlain } from '../utils/plainText.js'
@@ -284,6 +285,13 @@ export default function ReaderSettings({
   // « Moins d'effets » (lecteur sensible ou fatigué) : classe sur <html>, retirée en quittant
   // les réglages pour ne jamais toucher l'aperçu de l'admin
   const [moinsEffets, setMoinsEffets] = useState(loadMoinsEffets)
+  // Musique et Bruitages (09/12/2026) : choix retenu par le téléphone, annoncé au lecteur
+  // (utils/soundCategories.js), qui baisse ou remonte le curseur avec un fondu.
+  const [soundPrefs, setSoundPrefs] = useState(() => loadSoundPrefs())
+  useEffect(() => {
+    saveSoundPrefs(soundPrefs)
+    emitSettingsChange({ type: 'sound', music: soundPrefs.music, sfx: soundPrefs.sfx })
+  }, [soundPrefs])
   useEffect(() => {
     applyMoinsEffets(moinsEffets)
     saveMoinsEffets(moinsEffets)
@@ -932,7 +940,7 @@ export default function ReaderSettings({
             </div>
           </div>
 
-          {/* Immersion : Barre de progression, Plein écran (plus tard Musique et Bruitages) */}
+          {/* Immersion : Musique, Bruitages, Barre de progression, Plein écran */}
           <div className="rs-section">
             <button
               className="rs-chapters-btn"
@@ -944,6 +952,25 @@ export default function ReaderSettings({
             </button>
             {showImmersion && (
             <div className="rs-fold">
+            {/* Musique et Bruitages : coupent la musique ou les bruitages de l'histoire */}
+            <div className="rs-switch-row">
+              <span className="rs-switch-label">Musique</span>
+              <ReaderSwitch
+                isDark={isDark}
+                onClick={() => { playToggle(!soundPrefs.music); setSoundPrefs(p => ({ ...p, music: !p.music })) }}
+                aria-checked={soundPrefs.music}
+                aria-label={soundPrefs.music ? 'Couper la musique' : 'Remettre la musique'}
+              />
+            </div>
+            <div className="rs-switch-row">
+              <span className="rs-switch-label">Bruitages</span>
+              <ReaderSwitch
+                isDark={isDark}
+                onClick={() => { playToggle(!soundPrefs.sfx); setSoundPrefs(p => ({ ...p, sfx: !p.sfx })) }}
+                aria-checked={soundPrefs.sfx}
+                aria-label={soundPrefs.sfx ? 'Couper les bruitages' : 'Remettre les bruitages'}
+              />
+            </div>
             {/* Barre de progression */}
             <div className="rs-switch-row" ref={progressSectionRef}>
               <span className="rs-switch-label">Barre de progression</span>
