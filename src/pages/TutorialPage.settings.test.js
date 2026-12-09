@@ -11,12 +11,14 @@ const ecran = src.slice(src.indexOf('const SETTINGS_STEPS = ['), src.indexOf('//
 describe('tutoriel, écran réglages', () => {
   it('un élément par étape, dans l’ordre du menu, avec les phrases de Pierre', () => {
     const cles = [...ecran.matchAll(/\{ key: '(\w+)',\s+text: /g)].map(m => m[1])
-    expect(cles).toEqual(['theme', 'taille', 'polices', 'doux', 'prog', 'plein', 'aller'])
+    // 09/12/2026 (chantier Musique et Bruitages, décision de Pierre) : étape « son » après « doux »
+    expect(cles).toEqual(['theme', 'taille', 'polices', 'doux', 'son', 'prog', 'plein', 'aller'])
     for (const morceau of [
       'Pour ton confort,\\ntu peux utiliser deux modes\\u00a0:\\nsombre ou clair.',
       'Ici, tu peux changer\\nla taille des lettres.',
       'pour les personnes dys.\\nMais pas que\\u00a0!',
       'Trop secoué\\u00a0?\\nAvec ce mode,\\ntu calmes les effets.',
+      'Envie de silence\\u00a0?\\nCoupe la musique, les bruitages,\\nou les deux.',
       'Le plein écran,\\ntout simplement.',
       'Si tu as envie de relire un passage,\\nva au chapitre de ton choix.',
     ]) expect(ecran, morceau).toContain(morceau)
@@ -52,8 +54,8 @@ describe('tutoriel, écran réglages', () => {
     expect(menu).toContain('{!isIOSDevice && document.fullscreenEnabled && (')
   })
 
-  it('Immersion s’ouvre pour la barre et le plein écran ; Aller à s’essaie sur de faux chapitres', () => {
-    expect(ecran).toContain("const defaultFold = (key) => (key === 'prog' || key === 'plein' ? 'immersion' : null)")
+  it('Immersion s’ouvre pour le son, la barre et le plein écran ; Aller à s’essaie sur de faux chapitres', () => {
+    expect(ecran).toContain("const defaultFold = (key) => (key === 'son' || key === 'prog' || key === 'plein' ? 'immersion' : null)")
     expect(ecran).toContain('tutorialFold={fold}')
     expect(ecran).toContain('demoChapters={DEMO_CHAPTERS}')
   })

@@ -305,6 +305,7 @@ export default function ReaderSettings({
   const tailleSectionRef   = useRef(null)
   const policesSectionRef  = useRef(null)
   const douxSectionRef     = useRef(null)
+  const sonSectionRef      = useRef(null)
   const progressSectionRef = useRef(null)
   const fullscreenSectionRef = useRef(null)
   const allerSectionRef    = useRef(null)
@@ -324,6 +325,7 @@ export default function ReaderSettings({
         taille: tailleSectionRef.current?.getBoundingClientRect() ?? null,
         polices: policesSectionRef.current?.getBoundingClientRect() ?? null,
         doux: douxSectionRef.current?.getBoundingClientRect() ?? null,
+        son: sonSectionRef.current?.getBoundingClientRect() ?? null,
         prog: progressSectionRef.current?.getBoundingClientRect() ?? null,
         plein: fullscreenSectionRef.current?.getBoundingClientRect() ?? null,
         aller: allerSectionRef.current?.getBoundingClientRect() ?? null,
@@ -953,6 +955,7 @@ export default function ReaderSettings({
             {showImmersion && (
             <div className="rs-fold">
             {/* Musique et Bruitages : coupent la musique ou les bruitages de l'histoire */}
+            <div ref={sonSectionRef}>
             <div className="rs-switch-row">
               <span className="rs-switch-label">Musique</span>
               <ReaderSwitch
@@ -970,6 +973,7 @@ export default function ReaderSettings({
                 aria-checked={soundPrefs.sfx}
                 aria-label={soundPrefs.sfx ? 'Couper les bruitages' : 'Remettre les bruitages'}
               />
+            </div>
             </div>
             {/* Barre de progression */}
             <div className="rs-switch-row" ref={progressSectionRef}>

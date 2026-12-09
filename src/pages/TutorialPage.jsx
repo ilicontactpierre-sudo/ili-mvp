@@ -9,6 +9,8 @@ import { applyBionicReading } from '../utils/bionicReading.jsx'
 import { createUiSound } from '../utils/uiSounds.js'
 import { playClicSettings } from '../App.jsx'
 import { loadMoinsEffets } from '../utils/moinsEffets.js'
+import { createTutorialSoundDemo } from '../utils/tutorialSoundDemo.js'
+import { watchBackgroundMute } from '../utils/backgroundMute.js'
 
 // Whoosh de passage entre écrans (Howler, même son et même volume que ceux du menu)
 const WHOOSH = createUiSound('/sounds/Whoosh-3.mp3', 0.15)
@@ -437,6 +439,7 @@ const SETTINGS_STEPS = [
   { key: 'taille',  text: 'Ici, tu peux changer\nla taille des lettres.' },
   { key: 'polices', text: 'Essaie d’autres façons d’écrire\ngrâce aux typos pensées spécialement\npour les personnes dys.\nMais pas que\u00a0!' },
   { key: 'doux',    text: 'Trop secoué\u00a0?\nAvec ce mode,\ntu calmes les effets.' },
+  { key: 'son',     text: 'Envie de silence\u00a0?\nCoupe la musique, les bruitages,\nou les deux.' },
   { key: 'prog',    text: 'Regarde sur le côté\u00a0:\nune fine barre te montre\noù tu en es dans l’histoire.' },
   { key: 'plein',   text: 'Le plein écran,\ntout simplement.' },
   { key: 'aller',   text: 'Si tu as envie de relire un passage,\nva au chapitre de ton choix.' },
@@ -447,7 +450,7 @@ const DEMO_CHAPTERS = [
   { index: 11, type: 'chapter', text: 'Chapitre II' },
 ]
 // Dépliant ouvert d'office selon l'élément présenté
-const defaultFold = (key) => (key === 'prog' || key === 'plein' ? 'immersion' : null)
+const defaultFold = (key) => (key === 'son' || key === 'prog' || key === 'plein' ? 'immersion' : null)
 // Même règle que le menu : pas de plein écran sur iPhone / iPad
 const canFullscreen = () => !/iPad|iPhone|iPod/.test(navigator.userAgent) && document.fullscreenEnabled
 
@@ -486,6 +489,27 @@ function ScreenSettings({ onPrev, onNext }) {
 
   const steps = canFullscreen() ? SETTINGS_STEPS : SETTINGS_STEPS.filter(st => st.key !== 'plein')
   const current = steps[stepIndex]
+
+  // Étape « son » (09/12/2026) : une musique et une ambiance jouent pour essayer les
+  // interrupteurs (utils/tutorialSoundDemo.js). Sons téléchargés à l'arrivée sur l'écran,
+  // tout arrêté et libéré en le quittant ; son coupé si l'app passe en arrière-plan.
+  const soundDemoRef = useRef(null)
+  useEffect(() => {
+    const demo = createTutorialSoundDemo()
+    soundDemoRef.current = demo
+    const stopMute = watchBackgroundMute()
+    return () => {
+      stopMute()
+      demo.dispose()
+      soundDemoRef.current = null
+    }
+  }, [])
+  useEffect(() => {
+    const demo = soundDemoRef.current
+    if (!demo) return
+    if (current.key === 'son') demo.enter()
+    else demo.leave()
+  }, [current.key])
   const fold = foldChoice !== undefined ? foldChoice : defaultFold(current.key)
 
   const go = (dir) => {
