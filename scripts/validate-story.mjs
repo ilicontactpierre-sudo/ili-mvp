@@ -252,6 +252,11 @@ function validateScope(report, label, scope) {
     if (track.column !== undefined && !isNumber(track.column)) {
       warn(report, p, `"column" devrait être un nombre (trouvé : ${typeof track.column})`)
     }
+    // Musique et Bruitages (09/12/2026) : seule l'étiquette "music" est connue ; sans étiquette,
+    // c'est un bruitage. Toute autre valeur : le lecteur traite le bloc comme un bruitage.
+    if (track.category !== undefined && track.category !== 'music') {
+      warn(report, p, `"category" inconnue : ${JSON.stringify(track.category)} (seule valeur connue : "music" ; sans étiquette = bruitage) ; le lecteur traitera ce bloc comme un bruitage`)
+    }
     for (const boolField of ['loop', 'muted', 'broken']) {
       if (track[boolField] !== undefined && !isBoolean(track[boolField])) {
         warn(report, p, `"${boolField}" devrait être un booléen (trouvé : ${typeof track[boolField]})`)

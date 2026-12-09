@@ -227,3 +227,31 @@ describe('branchements (gardes)', () => {
     expect(src).toMatch(/hasNextRange && \(\s*<button onClick=\{handlePrepareNext\}/)
   })
 })
+
+describe('appliquer : la couche « music » va dans la zone Musique (09/12/2026)', () => {
+  const blk = (layer, a, b, extra = {}) => ({ block: { keyword: 'rain', layer, startSegment: a, endSegment: b, ...extra }, sound })
+  const diag = (found) => ({ found, missing: [], pauses: [], invalidPauses: [], outOfRange: [], range: null })
+  it('music étiquetée et rangée sans chevauchement ; le reste sans étiquette, dans les bruitages', () => {
+    const existant = { id: 'm0', soundId: 'x', startSegmentId: 's10', endSegmentId: 's12', column: 0, category: 'music' }
+    const sfx0 = { id: 'b0', soundId: 'x', startSegmentId: 's10', endSegmentId: 's12', column: 0 }
+    const calls = mount({ diagnosis: diag([
+      blk('music', 11, 11), blk('music', 20, 21), blk('atmosphere', 11, 11), blk('diegetic', 11, 11),
+      { block: { keyword: 'rain', type: 'musique', startSegment: 11, endSegment: 11 }, sound },
+    ]) }, { soundTracks: [existant, sfx0] })
+    callbacks[CB.apply]()
+    const nouveaux = calls.tracks.slice(2)
+    expect(nouveaux.map(t => [t.category ?? 'bruitage', t.column])).toEqual([
+      ['music', 1],      // la colonne 0 de musique est prise aux segments 10-12
+      ['music', 0],      // libre plus loin
+      ['bruitage', 1],   // la colonne 0 des bruitages est prise ; la musique ne compte pas
+      ['bruitage', 2],
+      ['music', 2],      // ancien format : type « musique » sans layer
+    ])
+    expect(calls.tracks.slice(0, 2)).toEqual([existant, sfx0])
+  })
+  it('la zone Musique n’a pas de limite : 8 musiques superposées → colonnes 0 à 7', () => {
+    const calls = mount({ diagnosis: diag(Array.from({ length: 8 }, () => blk('music', 30, 31))) })
+    callbacks[CB.apply]()
+    expect(calls.tracks.map(t => t.column)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+})

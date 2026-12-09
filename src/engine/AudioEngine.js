@@ -1,3 +1,4 @@
+import { categoryOf } from './categoryBus.js'
 // Convertit un gain exprimé en dB vers un multiplicateur linéaire.
 // 0 dB → 1.0 (neutre) | -10 dB → ~0.316 | +10 dB → ~3.162
 function dbToLinear(db) {
@@ -20,6 +21,19 @@ class AudioEngine {
     this._fadeTokens = new Map()
     this._panAnimations = new Map() // intervalId par key pour les modes animés
     this.masterVolume = 1.0
+    // Musique et Bruitages (08/12/2026) : curseurs donnés par le lecteur (categoryBus.js).
+    // Sans curseurs (admin, tests), rien ne change.
+    this.categoryBus = null
+    this._categoryByKey = new Map()
+  }
+  setCategoryBus(bus) {
+    this.categoryBus = bus || null
+  }
+  // Catégorie de chaque bloc, retenue par sa clé (la même que playingSounds).
+  _rememberCategories(soundTracks) {
+    for (const track of soundTracks) {
+      if (track) this._categoryByKey.set(track.id || track.soundId, categoryOf(track))
+    }
   }
   // Applique le gain (dB), puis le master volume, puis la courbe quadratique perceptuelle
   // gainDb s'applique en premier (c'est un gain "matériel" sur le son lui-même),
@@ -245,7 +259,13 @@ class AudioEngine {
   }
   _playInstance(howl, soundId, trimStart, trimEnd, trackId) {
     const spriteName = this._applyTrimSprite(howl, soundId, trimStart, trimEnd, trackId)
-    return spriteName ? howl.play(spriteName) : howl.play()
+    const instanceId = spriteName ? howl.play(spriteName) : howl.play()
+    // Seul point où une copie de son est lancée (démarrage, fondu d'entrée, crossfade de
+    // boucle) : on la branche sur son curseur, à chaque fois (Howler réutilise ses copies).
+    if (this.categoryBus) {
+      this.categoryBus.route(howl, instanceId, this._categoryByKey.get(trackId || soundId) ?? 'sfx')
+    }
+    return instanceId
   }
 
   _crossfadeMs(loop, loopCrossfade) {
@@ -332,6 +352,7 @@ class AudioEngine {
   // Si le lecteur a déjà dépassé la fin du bloc, rien ne démarre.
   onSoundReady(soundId, currentIndex, soundTracks = [], segments = []) {
     if (!soundId || !this.howlMap.get(soundId)) return
+    this._rememberCategories(soundTracks)
     const getIndex = (segmentId) =>
       segments.findIndex(s => s.id === segmentId || s._id === segmentId)
     for (const track of soundTracks) {
@@ -363,6 +384,7 @@ class AudioEngine {
   }
 
   onSegmentChange(currentIndex, soundTracks = [], segments = []) {
+    this._rememberCategories(soundTracks)
     const getIndex = (segmentId) =>
       segments.findIndex(s => s.id === segmentId || s._id === segmentId)
     // Segments dont le son vient d'être démarré À FROID dans cet appel

@@ -2313,7 +2313,8 @@ function AdminPage() {
       }}>
         <div style={{ 
           width: '100%', 
-          maxWidth: '800px',
+          // Histoire ouverte sur ordinateur (hors Split) : plus large, pour la timeline et sa zone Musique (09/12/2026)
+          maxWidth: !isMobile && !isSplitView && activeSegments.length > 0 ? '1200px' : '800px',
         }}>
 {/* Nouvelle histoire */}
           {/* Lot sérénité, étape 5 : le « Nouvelle histoire » du haut a été retiré ;

@@ -8,6 +8,7 @@ import { getSoundsToPreload } from '../utils/soundsToPreload.js'
 import { startLateSound } from '../utils/startLateSound.js'
 import { isBackTap } from '../utils/tapZone.js'
 import { watchBackgroundMute } from '../utils/backgroundMute.js'
+import { createSoundCategories } from '../utils/soundCategories.js'
 import ReaderSettings, { saveProgress, loadProgress, clearProgress } from '../components/ReaderSettings.jsx'
 import GameOverlay from '../components/GameOverlay.jsx'
 import SeuilScreen from '../components/SeuilScreen.jsx'
@@ -286,6 +287,7 @@ function StoryPage() {
   const touchDidScrollRef = useRef(false)
   const preloadedSoundsRef = useRef(new Map())
   const audioEngineRef    = useRef(null)
+  const soundCategoriesRef = useRef(null)
   // Chargeur de sons : appartient à la page (StartScreen le lui confie au démarrage).
   const soundLoaderRef    = useRef(null)
   // Dernier état envoyé au moteur audio : sert à démarrer un son arrivé en retard.
@@ -538,6 +540,18 @@ function StoryPage() {
   // ── Son coupé quand l'app passe en arrière-plan, remis au retour ──────────
   useEffect(() => watchBackgroundMute(), [])
 
+  // ── Musique et Bruitages (09/12/2026) : interrupteurs du menu, pour la durée de la
+  // lecture ; en quittant, les curseurs sont remis à fond (utils/soundCategories.js) ──
+  useEffect(() => {
+    const categories = createSoundCategories()
+    soundCategoriesRef.current = categories
+    audioEngineRef.current?.setCategoryBus(categories)
+    return () => {
+      categories.stop()
+      if (soundCategoriesRef.current === categories) soundCategoriesRef.current = null
+    }
+  }, [])
+
   // ── Clavier ────────────────────────────────────────────────────────────────
   useEffect(() => {
         function handleKeyDown(event) {
@@ -721,6 +735,7 @@ function StoryPage() {
                 preloadedSoundsRef.current = howlMap
                 audioEngineRef.current = new AudioEngine(howlMap)
                 audioEngineRef.current.setMasterVolume(activeStory?.masterVolume ?? 1.0)
+                audioEngineRef.current.setCategoryBus(soundCategoriesRef.current)
               }
               ignoreAdvanceUntilRef.current = Date.now() + 600
               touchStartY.current = null
@@ -758,6 +773,7 @@ function StoryPage() {
             preloadedSoundsRef.current = preloadedHowlMap
             audioEngineRef.current = new AudioEngine(preloadedHowlMap)
             audioEngineRef.current.setMasterVolume(activeStory?.masterVolume ?? 1.0)
+            audioEngineRef.current.setCategoryBus(soundCategoriesRef.current)
             ignoreAdvanceUntilRef.current = Date.now() + 600
             touchStartY.current = null
             trackStart(activeStory?.id, segments.length)

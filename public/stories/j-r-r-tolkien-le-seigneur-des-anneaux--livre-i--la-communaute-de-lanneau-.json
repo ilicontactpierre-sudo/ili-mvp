@@ -2733,7 +2733,7 @@
           "soundId": "muscstr_mandolin_steel_chord_neutral_01_b00m_one",
           "startSegmentId": "seg_1784475569135_2_67r5z",
           "endSegmentId": "seg_1784475569135_14_cano9",
-          "column": 2,
+          "column": 0,
           "volume": 0.25,
           "loop": true,
           "loopCrossfade": "medium",
@@ -2768,7 +2768,8 @@
           "_orchestrationDiegeticMode": null,
           "_orchestrationSunoPrompt": "folk instrumental, lead accordion with light strings underneath, playful but slightly off-kilter melody, slow tempo 70bpm, warm intimate acoustic recording, no percussion",
           "_orchestrationSunoMode": "theme",
-          "_orchestrationPlan": "intermediaire"
+          "_orchestrationPlan": "intermediaire",
+          "category": "music"
         },
         {
           "id": "st_1784485196699_qjqng8bw0_7",
@@ -2817,7 +2818,8 @@
           "_orchestrationDiegeticMode": null,
           "_orchestrationSunoPrompt": null,
           "_orchestrationSunoMode": null,
-          "_orchestrationPlan": "intermediaire"
+          "_orchestrationPlan": "intermediaire",
+          "category": "music"
         },
         {
           "id": "st_1784485196699_senmm0b4p_9",
@@ -2849,7 +2851,7 @@
           "soundId": "muscstr_vintage_violin_horror_sound_01_b00m_one",
           "startSegmentId": "seg_1784475569135_16_ach7h",
           "endSegmentId": "seg_1784475569135_19_s6wpx",
-          "column": 3,
+          "column": 1,
           "volume": 0.2,
           "loop": true,
           "loopCrossfade": "medium",
@@ -2874,7 +2876,8 @@
           "_orchestrationDiegeticMode": null,
           "_orchestrationSunoPrompt": "solo violin, brighter register than a folk theme, closely spaced notes, warm minor-to-major shift, slow tempo 65bpm, intimate chamber recording, no vibrato excess",
           "_orchestrationSunoMode": "theme",
-          "_orchestrationPlan": "premier"
+          "_orchestrationPlan": "premier",
+          "category": "music"
         },
         {
           "id": "st_1784485196699_nae0hc8lr_11",
@@ -2960,7 +2963,8 @@
           "_orchestrationDiegeticMode": null,
           "_orchestrationSunoPrompt": "warm string ensemble, no soloist standing out, gentle rising melodic line, tempo 80bpm, celebratory but understated, cinematic orchral texture, short duration cue",
           "_orchestrationSunoMode": "theme",
-          "_orchestrationPlan": "premier"
+          "_orchestrationPlan": "premier",
+          "category": "music"
         },
         {
           "id": "st_1784485196699_666jibfsq_14",
@@ -3146,7 +3150,7 @@
           "soundId": "dsgnerie_musical_pad_dark_space_horror_02_b00m_one",
           "startSegmentId": "seg_1784475569135_42_2tlnb",
           "endSegmentId": "seg_1784483399622_a_o924l",
-          "column": 3,
+          "column": 0,
           "volume": 0.13,
           "loop": true,
           "loopCrossfade": "medium",
@@ -3181,7 +3185,8 @@
           "_orchestrationDiegeticMode": null,
           "_orchestrationSunoPrompt": null,
           "_orchestrationSunoMode": null,
-          "_orchestrationPlan": "intermediaire"
+          "_orchestrationPlan": "intermediaire",
+          "category": "music"
         },
         {
           "id": "st_1784485196700_cafpwjeo5_22",

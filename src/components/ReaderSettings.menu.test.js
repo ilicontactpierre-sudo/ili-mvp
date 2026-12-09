@@ -51,9 +51,13 @@ describe('menu des réglages : ordre et noms des blocs', () => {
     expect(menu).toContain('onClick={() => { playToggle(!emojiMode); setEmojiMode(v => !v) }}')
   })
 
-  it('les trois interrupteurs passent par la même pièce, avec leur action d’avant', () => {
+  // 09/12/2026 (chantier Musique et Bruitages, accord de Pierre) : 3 → 5 interrupteurs,
+  // Musique et Bruitages passant par la même pièce.
+  it('les cinq interrupteurs passent par la même pièce, avec leur action d’avant', () => {
     expect(src).toContain("import ReaderSwitch from './ReaderSwitch.jsx'")
-    expect(menu.split('<ReaderSwitch').length - 1).toBe(3)
+    expect(menu.split('<ReaderSwitch').length - 1).toBe(5)
+    expect(menu).toContain('aria-checked={soundPrefs.music}')
+    expect(menu).toContain('aria-checked={soundPrefs.sfx}')
     expect(menu).not.toContain("width: '36px'")
     expect(menu).toContain('aria-checked={moinsEffets}')
     expect(menu).toContain('aria-checked={showProgress}')
