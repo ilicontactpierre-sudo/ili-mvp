@@ -3,7 +3,20 @@ import { createPortal } from 'react-dom'
 import SoundBlock from './SoundBlock'
 import SoundBlockPanel from './SoundBlockPanel'
 import SoundLibraryPicker from './SoundLibraryPicker'
-import { SEGMENT_HEIGHT, COLUMN_COUNT, COLUMN_WIDTH, VFX_COLUMN_COUNT, VFX_COLUMN_WIDTH, VFX_TYPES, VFX_COLORS, createVfxTrack } from './constants'
+import { SEGMENT_HEIGHT, COLUMN_WIDTH, VFX_COLUMN_COUNT, VFX_COLUMN_WIDTH, VFX_TYPES, VFX_COLORS, createVfxTrack } from './constants'
+import { SFX_COLUMNS, musicColumnCount, displayColumn, placeAtDisplayColumn, zoneDisplayColumns } from '../../utils/musicZone.js'
+
+// Zone Musique (09/12/2026) : colonnes de musique à droite des 7 colonnes de bruitages,
+// légèrement teintées ; la dernière est toujours libre (bordure en pointillés).
+const MUSIC_TINT = 'rgba(124,92,255,0.06)'
+function soundColumnBorders(colIndex, musicColumns) {
+  if (colIndex < SFX_COLUMNS) return { borderRight: colIndex < SFX_COLUMNS - 1 ? '1px solid #f0f0f0' : 'none' }
+  const last = colIndex === SFX_COLUMNS + musicColumns - 1
+  return {
+    borderLeft: colIndex === SFX_COLUMNS ? '2px solid #c9c0f5' : 'none',
+    borderRight: last ? '1px dashed #b9b0e8' : '1px solid #ebe7fb',
+  }
+}
 import VfxBlock from './VfxBlock'
 import VfxBlockPanel from './VfxBlockPanel'
 import FormatToolbar from './FormatToolbar'
@@ -263,6 +276,7 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
   soundOccupancy,
   soundSelection,
   soundDragColumn,
+  musicColumns = 1,
   segments,
   soundLibrary,
   soundLookup,
@@ -690,10 +704,10 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
             display: 'flex',
             position: 'relative',
             overflow: 'visible',
-            minWidth: `${COLUMN_COUNT * COLUMN_WIDTH}px`,
+            minWidth: `${(SFX_COLUMNS + musicColumns) * COLUMN_WIDTH}px`,
           }}
         >
-          {Array.from({ length: COLUMN_COUNT }).map((_, colIndex) => {
+          {Array.from({ length: SFX_COLUMNS + musicColumns }).map((_, colIndex) => {
             const hasSound = soundOccupancy[colIndex] === '1'
             const isDragTarget = soundDragColumn === colIndex
             return (
@@ -704,16 +718,16 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
                   flexShrink: 0,
                   height: '100%',
                   minHeight: '36px',
-                  borderRight: colIndex < COLUMN_COUNT - 1 ? '1px solid #f0f0f0' : 'none',
+                  ...soundColumnBorders(colIndex, musicColumns),
                   backgroundColor: isDragTarget
                     ? 'rgba(33, 150, 243, 0.2)'
-                    : hasSound ? 'transparent' : 'rgba(167,139,250,0.04)',
+                    : colIndex >= SFX_COLUMNS ? MUSIC_TINT : hasSound ? 'transparent' : 'rgba(167,139,250,0.04)',
                   cursor: hasSound ? 'default' : 'pointer',
                   position: 'relative',
                   transition: 'background-color 0.1s ease',
                 }}
                 onDoubleClick={() => !hasSound && onAddSoundToCell(index, colIndex)}
-                title={!hasSound ? 'Double-cliquez pour ajouter un son' : ''}
+                title={!hasSound ? (colIndex >= SFX_COLUMNS ? 'Double-cliquez pour ajouter une musique' : 'Double-cliquez pour ajouter un son') : ''}
               >
                 {isDragTarget && (
                   <div style={{
@@ -731,6 +745,8 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
             <SoundBlock
               key={track.id}
               soundTrack={track}
+              displayColumn={displayColumn(track)}
+              columnCount={SFX_COLUMNS + musicColumns}
               segments={segments}
               soundLibrary={soundLibrary}
               soundLookup={soundLookup}
@@ -1274,11 +1290,11 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
           display: 'flex',
           position: 'relative',
           overflow: 'visible',
-          minWidth: `${COLUMN_COUNT * COLUMN_WIDTH}px`
+          minWidth: `${(SFX_COLUMNS + musicColumns) * COLUMN_WIDTH}px`
         }}
       >
         {/* Grille de la timeline audio */}
-        {Array.from({ length: COLUMN_COUNT }).map((_, colIndex) => {
+        {Array.from({ length: SFX_COLUMNS + musicColumns }).map((_, colIndex) => {
           const hasSound = soundOccupancy[colIndex] === '1'
           const isDragTarget = soundDragColumn === colIndex
           return (
@@ -1288,16 +1304,16 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
                 width: `${COLUMN_WIDTH}px`,
                 flexShrink: 0,
                 height: '100%',
-                borderRight: colIndex < COLUMN_COUNT - 1 ? '1px solid #f0f0f0' : 'none',
+                ...soundColumnBorders(colIndex, musicColumns),
                 backgroundColor: isDragTarget
                   ? 'rgba(33, 150, 243, 0.2)'
-                  : hasSound ? 'transparent' : 'rgba(76, 175, 80, 0.03)',
+                  : colIndex >= SFX_COLUMNS ? MUSIC_TINT : hasSound ? 'transparent' : 'rgba(76, 175, 80, 0.03)',
                 cursor: hasSound ? 'default' : 'pointer',
                 position: 'relative',
                 transition: 'background-color 0.1s ease'
               }}
               onDoubleClick={() => !hasSound && onAddSoundToCell(index, colIndex)}
-              title={!hasSound ? 'Double-cliquez pour ajouter un son' : ''}
+              title={!hasSound ? (colIndex >= SFX_COLUMNS ? 'Double-cliquez pour ajouter une musique' : 'Double-cliquez pour ajouter un son') : ''}
             >
               {isDragTarget && (
                 <div style={{
@@ -1317,6 +1333,8 @@ const SegmentTimelineRow = memo(function SegmentTimelineRow({
           <SoundBlock
               key={track.id}
               soundTrack={track}
+              displayColumn={displayColumn(track)}
+              columnCount={SFX_COLUMNS + musicColumns}
               segments={segments}
               soundLibrary={soundLibrary}
               soundLookup={soundLookup}
@@ -2266,8 +2284,9 @@ const handleTextSelection = useCallback(() => {
   }
 
   const handleColumnChange = useCallback((soundId, newColumn) => {
-    const updatedTracks = soundTracks.map(track => 
-      track.id === soundId ? { ...track, column: newColumn } : track
+    // newColumn = colonne affichée : passer dans l'autre zone change l'étiquette (musicZone.js)
+    const updatedTracks = soundTracks.map(track =>
+      track.id === soundId ? placeAtDisplayColumn(track, newColumn) : track
     )
     onSoundTracksChange(updatedTracks)
     if (onSaveToHistory) onSaveToHistory()
@@ -2277,12 +2296,11 @@ const handleTextSelection = useCallback(() => {
   const handleMoveSound = useCallback((soundId, newStartSegmentId, newEndSegmentId, newColumn) => {
     const updatedTracks = soundTracks.map(track => {
       if (track.id !== soundId) return track
-      return {
+      return placeAtDisplayColumn({
         ...track,
         ...(newStartSegmentId && { startSegmentId: newStartSegmentId }),
         ...(newEndSegmentId   && { endSegmentId:   newEndSegmentId   }),
-        column: newColumn,
-      }
+      }, newColumn)
     })
     onSoundTracksChange(updatedTracks)
     if (onSaveToHistory) onSaveToHistory()
@@ -2510,22 +2528,24 @@ const handleTextSelection = useCallback(() => {
     if (segmentIndex >= segments.length) return
     
     
+    // `column` = colonne affichée (zone Musique comprise) ; une place libre se cherche dans la
+    // même zone que la case double-cliquée.
     let freeColumn = column
     
     const hasConflict = soundTracks.some(track => {
       const startIdx = segments.findIndex(s => s.id === track.startSegmentId || s._id === track.startSegmentId)
       const endIdx = segments.findIndex(s => s.id === track.endSegmentId || s._id === track.endSegmentId)
       const trackEnd = endIdx !== -1 ? endIdx : startIdx
-      return track.column === column && startIdx <= segmentIndex && trackEnd >= segmentIndex
+      return displayColumn(track) === column && startIdx <= segmentIndex && trackEnd >= segmentIndex
     })
     
     if (hasConflict) {
-      for (let col = 0; col < COLUMN_COUNT; col++) {
+      for (const col of zoneDisplayColumns(column, musicColumnCount(soundTracks))) {
         const noConflict = !soundTracks.some(track => {
           const startIdx = segments.findIndex(s => s.id === track.startSegmentId || s._id === track.startSegmentId)
           const endIdx = segments.findIndex(s => s.id === track.endSegmentId || s._id === track.endSegmentId)
           const trackEnd = endIdx !== -1 ? endIdx : startIdx
-          return track.column === col && startIdx <= segmentIndex && trackEnd >= segmentIndex
+          return displayColumn(track) === col && startIdx <= segmentIndex && trackEnd >= segmentIndex
         })
         if (noConflict) {
           freeColumn = col
@@ -2556,7 +2576,9 @@ const handleTextSelection = useCallback(() => {
   // ── Fluidité (16/11/2026) : ce que chaque ligne doit savoir est calculé UNE fois ici ──
   // (avant, chaque ligne relisait tous les blocs et cherchait chacun parmi tous les segments).
   const segmentIndex = useMemo(() => buildSegmentIndex(segments), [segments])
-  const soundRows = useMemo(() => buildRowLayout(soundTracks, segments, segmentIndex, COLUMN_COUNT), [soundTracks, segments, segmentIndex])
+  // Zone Musique : une colonne libre au bout ; les blocs sont placés par leur colonne affichée.
+  const musicColumns = useMemo(() => musicColumnCount(soundTracks), [soundTracks])
+  const soundRows = useMemo(() => buildRowLayout(soundTracks, segments, segmentIndex, SFX_COLUMNS + musicColumns, displayColumn), [soundTracks, segments, segmentIndex, musicColumns])
   const vfxRows = useMemo(() => buildRowLayout(vfxTracks || [], segments, segmentIndex, VFX_COLUMN_COUNT), [vfxTracks, segments, segmentIndex])
   const soundLookup = useMemo(() => buildSoundLookup(soundLibrary), [soundLibrary])
   // Une ligne n'est redessinée que si ce qui la concerne change. Elle reçoit donc des fonctions
@@ -3121,7 +3143,23 @@ const handleTextSelection = useCallback(() => {
           overflow: 'hidden',
           gap: '0',
         }}>
-          <span style={{ flex: 1 }}>Timeline Audio</span>
+          {/* Bruitages (7 colonnes) puis zone Musique, alignée sur ses colonnes (09/12/2026) */}
+          <span style={{ width: `calc(${SFX_COLUMNS * COLUMN_WIDTH}px - 1rem)`, flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden' }}>Timeline Audio</span>
+          <span data-music-zone-header style={{
+            width: `${musicColumns * COLUMN_WIDTH}px`,
+            flexShrink: 0,
+            alignSelf: 'stretch',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: '0.75rem',
+            color: '#4b3bb3',
+            background: 'rgba(124,92,255,0.10)',
+            borderLeft: '2px solid #c9c0f5',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+          }}>♪ Musique</span>
+          <span style={{ flex: 1 }} />
           <span style={{
             width: `${VFX_COLUMN_COUNT * VFX_COLUMN_WIDTH}px`,
             flexShrink: 0,
@@ -3228,6 +3266,7 @@ const handleTextSelection = useCallback(() => {
                     soundOccupancy: soundRows[index].occupancy,
                     soundSelection: selectionMask(soundRows[index].tracks, selectedSoundIds, editingSoundTrack),
                     soundDragColumn: isAnyBlockDragging && dragTargetCell.segmentIndex === index ? dragTargetCell.column : -1,
+                    musicColumns,
                     segments,
                     soundLibrary,
                     soundLookup,
@@ -3364,7 +3403,8 @@ const handleTextSelection = useCallback(() => {
                   t => t.soundId === firstImported.id && t.startSegmentId === segId && !t.broken
                 )
                 if (!alreadyExists) {
-                  patched.push({
+                  // column = colonne affichée de la case : zone Musique → étiquette « music »
+                  patched.push(placeAtDisplayColumn({
                     id: `st_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
                     soundId: firstImported.id,
                     startSegmentId: segId,
@@ -3376,7 +3416,7 @@ const handleTextSelection = useCallback(() => {
                     delay: 0,
                     loop: firstImported.loop || false,
                     muted: false,
-                  })
+                  }, column ?? 0))
                 }
               }
               return patched
@@ -3397,13 +3437,15 @@ const handleTextSelection = useCallback(() => {
               updatedTracks = soundTracks.map((t, i) => {
                 if (i !== existingBrokenIdx) return t
                 const { broken, ...rest } = t
-                return { ...rest, muted: false, column: soundData.column ?? t.column }
+                return soundData.column != null
+                  ? placeAtDisplayColumn({ ...rest, muted: false }, soundData.column)
+                  : { ...rest, muted: false }
               })
             } else {
-              const newTrack = {
+              const newTrack = placeAtDisplayColumn({
                 id: `st_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
                 ...soundData
-              }
+              }, soundData.column ?? 0)
               updatedTracks = [...soundTracks, newTrack]
             }
             onSoundTracksChange(updatedTracks)

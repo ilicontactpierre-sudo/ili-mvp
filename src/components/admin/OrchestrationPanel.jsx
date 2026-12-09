@@ -6,6 +6,7 @@ import {
   rangeAfterApply, defaultRange, clampRange, contextBounds,
 } from '../../utils/orchestrationRange'
 import OrchestrationRangePicker from './OrchestrationRangePicker'
+import { isMusic } from '../../utils/musicZone.js'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // VOCABULAIRE CURÉ — groupé par intention narrative
@@ -864,7 +865,8 @@ function OrchestrationPanel({
           const ts = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.startSegmentId)
           const te = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.endSegmentId)
           const teR = te !== -1 ? te : ts
-          return track.column === c && ts <= endIdx && teR >= startIdx
+          // un bloc de la zone Musique n'occupe pas les colonnes des bruitages (09/12/2026)
+          return !isMusic(track) && track.column === c && ts <= endIdx && teR >= startIdx
         })
         if (!conflict) return c
       }

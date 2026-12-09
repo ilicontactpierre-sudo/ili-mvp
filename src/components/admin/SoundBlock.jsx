@@ -31,6 +31,10 @@ function SoundBlock({
   onDragTargetChange,
   currentSegmentIndex,
   isCmdPressed,
+  // Zone Musique (09/12/2026) : colonne affichée (bruitages 0-6 puis musique) et nombre total
+  // de colonnes affichées. Sans ces deux valeurs : comportement d'avant (7 colonnes).
+  displayColumn,
+  columnCount = COLUMN_COUNT,
   onShowTooltip,
   onHideTooltip,
 }) {
@@ -125,7 +129,7 @@ function SoundBlock({
   // rien à voir avec le changement réel.
   }, [soundTrack.id, soundTrack.startSegmentId, soundTrack.endSegmentId, soundTrack.automationPoints, soundTrack.volume])
   useEffect(() => {
-    propsRef.current = { onSelect, onDoubleClick, onResize, onColumnChange, onUpdate, onDragStart, onDragEnd, onDragTargetChange, soundTrack, onMove, isCmdPressed }
+    propsRef.current = { onSelect, onDoubleClick, onResize, onColumnChange, onUpdate, onDragStart, onDragEnd, onDragTargetChange, soundTrack, onMove, isCmdPressed, displayColumn, columnCount }
   })
 
   // ── Couleurs ─────────────────────────────────────────────
@@ -163,7 +167,7 @@ function SoundBlock({
     : (actualEndIndex - startSegmentIndex + 1) * SEGMENT_HEIGHT
   const separatorHeight = segmentRange.length > 1 ? (segmentRange.length - 1) * 8 : 0
   const blockHeight     = rowHeightSum + separatorHeight
-  const left            = soundTrack.column * COLUMN_WIDTH
+  const left            = (displayColumn ?? soundTrack.column) * COLUMN_WIDTH
   const width           = COLUMN_WIDTH - 5
   const maxFadeHeight   = blockHeight * 0.4
   const fadeInHeight    = (soundTrack.fadeIn  || 0) / 4000 * maxFadeHeight
@@ -255,7 +259,7 @@ function SoundBlock({
 
     const startX   = e.clientX
     const startY   = e.clientY
-    const startCol = p.soundTrack.column
+    const startCol = p.displayColumn ?? p.soundTrack.column
 
     // Capturer tout au mousedown
     const { timelineRect, scrollTop: scrollTopAtStart } = getTimelineInfo()
@@ -295,7 +299,7 @@ function SoundBlock({
       const currentScrollTop = timelineRoot ? timelineRoot.scrollTop : 0
       const cursorY = ev.clientY - timelineRectTop + currentScrollTop
 
-      const newCol     = Math.max(0, Math.min(COLUMN_COUNT - 1, Math.round(startCol + dx / COLUMN_WIDTH)))
+      const newCol     = Math.max(0, Math.min(p.columnCount - 1, Math.round(startCol + dx / COLUMN_WIDTH)))
       const newSegIdx  = findNearestSegment(cursorY, rh)
 
       lastTargetCol    = newCol

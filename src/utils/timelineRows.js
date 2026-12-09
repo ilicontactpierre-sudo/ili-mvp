@@ -43,7 +43,9 @@ const NO_TRACKS = Object.freeze([])
 // des colonnes sous forme de texte ('0' libre, '1' occupée), par exemple '0100000'.
 // Même règle qu'avant : une colonne est occupée si un bloc de cette colonne va de son début
 // à sa fin (ou son début seul si la fin est introuvable) en passant par la ligne.
-export function buildRowLayout(tracks, segments, segmentIndex, columnCount) {
+// `columnOf` (09/12/2026, zone Musique) : la colonne où le bloc s'affiche ; par défaut `column`.
+const ownColumn = (track) => track.column
+export function buildRowLayout(tracks, segments, segmentIndex, columnCount, columnOf = ownColumn) {
   const n = segments.length
   const starts = new Array(n)
   const occ = Array.from({ length: n }, () => new Uint8Array(columnCount))
@@ -51,7 +53,7 @@ export function buildRowLayout(tracks, segments, segmentIndex, columnCount) {
     const startIdx = rowIndexOf(segmentIndex, segments, track.startSegmentId)
     const endIdx = rowIndexOf(segmentIndex, segments, track.endSegmentId)
     if (startIdx >= 0 && startIdx < n) (starts[startIdx] || (starts[startIdx] = [])).push(track)
-    const col = track.column
+    const col = columnOf(track)
     if (!(typeof col === 'number' && Number.isInteger(col) && col >= 0 && col < columnCount)) continue
     const trackEnd = endIdx !== -1 ? endIdx : startIdx
     const lo = Math.max(0, startIdx)
