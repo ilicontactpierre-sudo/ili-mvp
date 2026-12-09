@@ -1,7 +1,8 @@
 // Interrupteurs Musique et Bruitages du menu des réglages (chantier Musique et Bruitages,
 // étape 4, 08-09/12/2026). Décisions de Pierre :
 // - le téléphone retient le choix (comme les autres réglages) ; par défaut, tout est allumé ;
-// - couper = fondu de sortie ~1 s ; remettre = fondu d'entrée ~1,5 s ;
+// - couper = fondu de sortie 2 s ; remettre = fondu d'entrée 3 s, courbe naturelle
+//   (09/12/2026, après la première écoute : « plus progressif ») ;
 // - pendant la coupure, les sons continuent en silence et reviennent là où ils en sont ;
 // - en quittant l'histoire, les curseurs sont remis à fond (rien ne reste coupé ailleurs :
 //   admin, jeux, accueil) ; seul le choix enregistré demeure ;
@@ -14,8 +15,8 @@ import { Howler } from 'howler'
 import { getCategoryBus, CATEGORIES } from '../engine/categoryBus.js'
 
 export const SOUND_PREF_KEYS = { music: 'ili_musique', sfx: 'ili_bruitages' }
-export const FADE_OFF_MS = 1000
-export const FADE_ON_MS = 1500
+export const FADE_OFF_MS = 2000
+export const FADE_ON_MS = 3000
 
 function defaultStorage() {
   try { return globalThis.localStorage ?? null } catch { return null }

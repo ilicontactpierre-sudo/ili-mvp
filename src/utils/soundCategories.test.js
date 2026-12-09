@@ -13,13 +13,13 @@ function fakeStorage(initial = {}, { broken = false } = {}) {
   }
 }
 const announce = (target, detail) => target.dispatchEvent(new CustomEvent('ili:settings', { detail }))
-const near = (a, b) => Math.abs(a - b) < 1e-9
+const nearDb = (v, d) => Math.abs(20 * Math.log10(v) - d) < 1e-6
 
 describe('choix retenus par le téléphone', () => {
   it('clés et durées décidées', () => {
     expect(SOUND_PREF_KEYS).toEqual({ music: 'ili_musique', sfx: 'ili_bruitages' })
-    expect(FADE_OFF_MS).toBe(1000)
-    expect(FADE_ON_MS).toBe(1500)
+    expect(FADE_OFF_MS).toBe(2000)   // 09/12 : plus progressif (choix de Pierre : 2 s / 3 s)
+    expect(FADE_ON_MS).toBe(3000)
   })
   it('par défaut tout est allumé ; seul « false » coupe', () => {
     expect(loadSoundPrefs(fakeStorage())).toEqual({ music: true, sfx: true })
@@ -58,19 +58,19 @@ describe('contrôleur du lecteur', () => {
     expect(cat.isEnabled('music')).toBe(false)
     expect(cat.isEnabled('sfx')).toBe(true)
   })
-  it('couper puis remettre depuis le menu : fondus de 1 s et 1,5 s', () => {
+  it('couper puis remettre depuis le menu : fondus naturels de 2 s et 3 s', () => {
     const { howler, target, cat } = setup()
     const a = gains(howler)
     cat.route({ _soundById: () => a }, 1, 'music')
     const music = [...a._node.outs][0]
     howler.ctx.setTime(10)
     announce(target, { type: 'sound', music: false, sfx: true })
-    expect(near(music.gain.valueAt(10.5), 0.5)).toBe(true)
-    expect(music.gain.valueAt(11)).toBe(0)
+    expect(nearDb(music.gain.valueAt(11), -30)).toBe(true)
+    expect(music.gain.valueAt(12)).toBe(0)
     howler.ctx.setTime(20)
     announce(target, { type: 'sound', music: true, sfx: true })
-    expect(near(music.gain.valueAt(20.75), 0.5)).toBe(true)
-    expect(music.gain.valueAt(21.5)).toBe(1)
+    expect(nearDb(music.gain.valueAt(21.5), -30)).toBe(true)
+    expect(music.gain.valueAt(23)).toBe(1)
   })
   it('une annonce qui ne change rien ne relance pas de fondu ; les autres réglages sont ignorés', () => {
     const { howler, target, cat } = setup()

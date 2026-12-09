@@ -30,6 +30,27 @@ export function categoryOf(track) {
 
 const buses = new WeakMap()
 
+// Fondu « naturel » (09/12/2026, demande de Pierre : plus progressif) : linéaire en dB,
+// plancher à -60 dB, comme les fondus 'natural' d'AudioEngine. L'oreille entend une baisse
+// (ou une montée) régulière, au lieu d'un son qui reste fort puis chute d'un coup. Le fondu
+// est fait de petits paliers enchaînés (un toutes les 50 ms environ) par le navigateur.
+const FLOOR_DB = -60
+const FLOOR = Math.pow(10, FLOOR_DB / 20)
+const STEP_MS = 50
+const toDb = (v) => (v <= FLOOR ? FLOOR_DB : 20 * Math.log10(v))
+export function naturalFadePoints(from, to, fadeMs) {
+  const steps = Math.max(8, Math.ceil(fadeMs / STEP_MS))
+  const a = toDb(from)
+  const b = toDb(to)
+  const points = []
+  for (let i = 1; i <= steps; i++) {
+    const k = i / steps
+    const value = i === steps ? to : Math.pow(10, (a + (b - a) * k) / 20)
+    points.push({ at: (fadeMs * k) / 1000, value })
+  }
+  return points
+}
+
 export function getCategoryBus(howler) {
   const ctx = howler && howler.ctx
   const master = howler && howler.masterGain
@@ -47,15 +68,18 @@ export function getCategoryBus(howler) {
   function moveTo(category, target, fadeMs) {
     const param = gains[category].gain
     const t = ctx.currentTime
+    const now = param.value
     if (typeof param.cancelAndHoldAtTime === 'function') {
       param.cancelAndHoldAtTime(t)
     } else {
-      const now = param.value
       param.cancelScheduledValues(t)
       param.setValueAtTime(now, t)
     }
-    if (fadeMs > 0) param.linearRampToValueAtTime(target, t + fadeMs / 1000)
-    else param.setValueAtTime(target, t)
+    if (fadeMs > 0) {
+      for (const p of naturalFadePoints(now, target, fadeMs)) param.linearRampToValueAtTime(p.value, t + p.at)
+    } else {
+      param.setValueAtTime(target, t)
+    }
   }
 
   const bus = {

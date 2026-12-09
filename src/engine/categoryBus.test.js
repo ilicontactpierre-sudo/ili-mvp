@@ -1,6 +1,6 @@
 // Chantier Musique et Bruitages, étape 3 (08/12/2026) : les deux curseurs (categoryBus.js).
 import { describe, it, expect } from 'vitest'
-import { getCategoryBus, categoryOf, CATEGORIES } from './categoryBus.js'
+import { getCategoryBus, categoryOf, CATEGORIES, naturalFadePoints } from './categoryBus.js'
 import { createFakeHowler, createFakeSound, pathFrom } from './testing/fakeWebAudio.js'
 
 function setup(options) {
@@ -13,6 +13,8 @@ function setup(options) {
 // Un faux Howl : _soundById donne la copie de son, comme Howler 2.2.4.
 const fakeHowl = (sounds) => ({ _soundById: (id) => sounds[id] ?? null })
 const near = (a, b) => Math.abs(a - b) < 1e-9
+const db = (v) => 20 * Math.log10(v)
+const nearDb = (v, d) => Math.abs(db(v) - d) < 1e-6
 
 describe('catégorie d’un bloc', () => {
   it('seule l’étiquette « music » fait de la musique', () => {
@@ -97,35 +99,36 @@ describe('rebranchement d’une copie de son', () => {
 describe('couper et remettre, avec fondu', () => {
   for (const withHold of [true, false]) {
     describe(withHold ? 'navigateur avec cancelAndHoldAtTime' : 'navigateur sans cancelAndHoldAtTime', () => {
-      it('coupure en 1 s : 0,5 à mi-chemin, 0 au bout ; l’autre curseur ne bouge pas', () => {
+      it('coupure en 1 s : -30 dB à mi-chemin (courbe naturelle), 0 au bout ; l’autre curseur ne bouge pas', () => {
         const { bus, ctx } = setup({ withHold })
         ctx.setTime(10)
         bus.setEnabled('music', false, 1000)
         expect(bus.isEnabled('music')).toBe(false)
         expect(near(bus.gains.music.gain.valueAt(10), 1)).toBe(true)
-        expect(near(bus.gains.music.gain.valueAt(10.5), 0.5)).toBe(true)
+        expect(nearDb(bus.gains.music.gain.valueAt(10.25), -15)).toBe(true)
+        expect(nearDb(bus.gains.music.gain.valueAt(10.5), -30)).toBe(true)
         expect(bus.gains.music.gain.valueAt(11)).toBe(0)
         expect(bus.gains.music.gain.valueAt(60)).toBe(0)
         expect(bus.gains.sfx.gain.valueAt(10.5)).toBe(1)
       })
-      it('remise en 1,5 s depuis 0', () => {
+      it('remise en 1,5 s depuis 0 : part du plancher (-60 dB), -30 dB à mi-chemin', () => {
         const { bus, ctx } = setup({ withHold })
         bus.setEnabled('sfx', false, 0)
         expect(bus.gains.sfx.gain.value).toBe(0)
         ctx.setTime(5)
         bus.setEnabled('sfx', true, 1500)
         expect(bus.isEnabled('sfx')).toBe(true)
-        expect(near(bus.gains.sfx.gain.valueAt(5.75), 0.5)).toBe(true)
+        expect(nearDb(bus.gains.sfx.gain.valueAt(5.75), -30)).toBe(true)
         expect(bus.gains.sfx.gain.valueAt(6.5)).toBe(1)
       })
       it('demi-tour au milieu d’un fondu : repart du niveau atteint, sans saut', () => {
         const { bus, ctx } = setup({ withHold })
         ctx.setTime(0)
         bus.setEnabled('music', false, 1000)
-        ctx.setTime(0.4)                                   // niveau 0,6
+        ctx.setTime(0.4)                                   // niveau -24 dB
         bus.setEnabled('music', true, 1500)
-        expect(near(bus.gains.music.gain.valueAt(0.4), 0.6)).toBe(true)
-        expect(near(bus.gains.music.gain.valueAt(0.4 + 0.75), 0.8)).toBe(true)
+        expect(nearDb(bus.gains.music.gain.valueAt(0.4), -24)).toBe(true)
+        expect(nearDb(bus.gains.music.gain.valueAt(0.4 + 0.75), -12)).toBe(true)
         expect(bus.gains.music.gain.valueAt(2)).toBe(1)
       })
       it('reset : les deux à fond tout de suite, même en plein fondu', () => {
@@ -143,6 +146,17 @@ describe('couper et remettre, avec fondu', () => {
       })
     })
   }
+  it('courbe naturelle : paliers réguliers en dB (un toutes les 50 ms), arrivée exacte', () => {
+    const down = naturalFadePoints(1, 0, 2000)
+    expect(down).toHaveLength(40)
+    expect(down[39]).toEqual({ at: 2, value: 0 })
+    for (let i = 0; i < 39; i++) expect(Math.abs(db(down[i].value) - (-60 * (i + 1) / 40))).toBeLessThan(1e-9)
+    const up = naturalFadePoints(0, 1, 3000)
+    expect(up).toHaveLength(60)
+    expect(up[59]).toEqual({ at: 3, value: 1 })
+    for (let i = 1; i < 60; i++) expect(up[i].value).toBeGreaterThan(up[i - 1].value)
+    expect(naturalFadePoints(1, 0, 100)).toHaveLength(8)
+  })
   it('catégorie inconnue : ignorée', () => {
     const { bus } = setup()
     bus.setEnabled('voix', false, 0)
