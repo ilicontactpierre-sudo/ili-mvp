@@ -1876,7 +1876,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "arriere"
+      "_orchestrationPlan": "arriere",
+      "category": "music"
     },
     {
       "id": "st_1785496634092_k48nlp9z2_2",
@@ -1985,7 +1986,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "premier"
+      "_orchestrationPlan": "premier",
+      "category": "music"
     },
     {
       "id": "st_1785496634093_70yzk2sbx_6",
@@ -2037,7 +2039,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "drone-based textural bed, no melody, no lead instrument, non-melodic, granular sustained clusters, slowly thickening density, sound-design hybrid score, no percussion, no hook",
       "_orchestrationSunoMode": "texture",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1785496634093_l30oovcpj_8",
@@ -2233,7 +2236,7 @@
       "soundId": "m_bulle_part1",
       "startSegmentId": "seg_1785400977417_10_kt7gi",
       "endSegmentId": "seg_pause_1785403393446_2_1gtk4",
-      "column": 2,
+      "column": 1,
       "volume": 0.38,
       "loop": false,
       "fadeIn": 3600,
@@ -2260,7 +2263,8 @@
       "_orchestrationPlan": "premier",
       "trimStart": 54816,
       "trimEnd": 264071.8333333334,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1785496634093_c8len5mjf_14",
@@ -2680,7 +2684,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1785496634094_dhmcdpfpf_30",

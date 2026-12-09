@@ -3589,7 +3589,8 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 0,
       "trimEnd": 118848,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783156653928_l6p9wk4rm_1",
@@ -3762,7 +3763,7 @@
       "soundId": "suno_orchestral_cinematic_court_1",
       "startSegmentId": "seg_1783153739414_0_umzmg",
       "endSegmentId": "seg_1783153739414_8_gr0lr",
-      "column": 6,
+      "column": 1,
       "volume": 0.45,
       "loop": false,
       "fadeIn": 6000,
@@ -3800,14 +3801,15 @@
       "_orchestrationLeitmotiv": "",
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "orchestral cinematic, warm string section lead, subtle woodwind color, hopeful but restrained mood, slow tempo 70bpm, early 19th century maritime atmosphere, no percussion, no brass fanfare",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1783156653928_evwyy2f8l_6",
       "soundId": "suno_quiet_after_the_storm_court_1",
       "startSegmentId": "seg_1783153739414_10_hyvz9",
       "endSegmentId": "seg_1783153739414_12_ff4je",
-      "column": 6,
+      "column": 0,
       "volume": 0.25,
       "loop": false,
       "fadeIn": 3000,
@@ -3843,14 +3845,15 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 2516,
       "trimEnd": 63007.333333333336,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783156653928_phb6j355o_7",
       "soundId": "suno_the_watcher_s_march",
       "startSegmentId": "seg_1783153739414_14_2vipt",
       "endSegmentId": "seg_1783344799946_0_2jevo",
-      "column": 6,
+      "column": 0,
       "volume": 0.55,
       "loop": false,
       "fadeIn": 0,
@@ -3887,7 +3890,8 @@
       ],
       "trimStart": 1850,
       "trimEnd": 152267.75,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783156653928_ztt81lvw5_8",
@@ -4073,7 +4077,8 @@
       ],
       "trimStart": 6891,
       "trimEnd": 72168,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783346969464_kg0w8outq_0",
@@ -4170,7 +4175,7 @@
       "soundId": "arctica_-_annuminas_ambient_drone_dark_ambient_field_recordings_",
       "startSegmentId": "seg_1783344799946_23_4608v",
       "endSegmentId": "seg_1783344799946_30_podez",
-      "column": 1,
+      "column": 0,
       "volume": 0.25,
       "loop": true,
       "loopCrossfade": "long",
@@ -4213,7 +4218,8 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 0,
       "trimEnd": 77035.08333333333,
-      "gainDb": 4
+      "gainDb": 4,
+      "category": "music"
     },
     {
       "id": "st_1783346969465_8y2zkzr19_4",
@@ -4575,7 +4581,7 @@
       "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
       "startSegmentId": "seg_1783344799946_23_4608v",
       "endSegmentId": "seg_1783344799946_30_podez",
-      "column": 3,
+      "column": 1,
       "volume": 0.55,
       "loop": false,
       "fadeIn": 4000,
@@ -4614,7 +4620,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "Mournful solo cello, low register, sparse rubato phrasing, subtle funeral-march undertone, minimal reverb, intimate close-mic recording, slow tempo around 56 bpm, cinematic, no percussion, no strings section",
       "_orchestrationSunoMode": "theme",
-      "_orchestrationPlan": "premier"
+      "_orchestrationPlan": "premier",
+      "category": "music"
     },
     {
       "id": "st_1783346969466_0y0a9qpng_17",
@@ -4794,7 +4801,7 @@
       "soundId": "danglar_ending_court_1",
       "startSegmentId": "seg_1783344799946_40_h42fe",
       "endSegmentId": "seg_1783344799946_40_h42fe",
-      "column": 2,
+      "column": 0,
       "volume": 0.35,
       "loop": false,
       "fadeIn": 2000,
@@ -4821,7 +4828,8 @@
       ],
       "trimStart": 5232,
       "trimEnd": 65515.083333333336,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783350424364_y6tlrtpe3",
@@ -5134,14 +5142,15 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 0,
       "trimEnd": 25368,
-      "gainDb": 2
+      "gainDb": 2,
+      "category": "music"
     },
     {
       "id": "st_1783427601888_f9aj109gw_4",
       "soundId": "suno_melancolic_piano_solo_1",
       "startSegmentId": "seg_1783344799946_47_5p8r6",
       "endSegmentId": "seg_1783344799946_50_xppw4",
-      "column": 6,
+      "column": 0,
       "volume": 0.2,
       "loop": false,
       "fadeIn": 2000,
@@ -5182,14 +5191,15 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 1405,
       "trimEnd": 202318.35416666666,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783427601888_csns1jbi6_5",
       "soundId": "muscstngr_orchestra_drone_bass_sul_pont_sustain_high_intensity_octave_01_b00m_on",
       "startSegmentId": "seg_1783344799946_51_f25hy",
       "endSegmentId": "seg_1783344799946_56_rq97z",
-      "column": 1,
+      "column": 0,
       "volume": 0.15,
       "loop": true,
       "loopCrossfade": "long",
@@ -5231,7 +5241,8 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 34159,
       "trimEnd": 64462,
-      "gainDb": 1
+      "gainDb": 1,
+      "category": "music"
     },
     {
       "id": "st_1783427601888_o3sc7p2gk_6",
@@ -5838,7 +5849,7 @@
       "soundId": "tone_harp_violin_nostalgic_soft_slow_1",
       "startSegmentId": "seg_1783344799946_84_n1bg4",
       "endSegmentId": "seg_1783344799946_85_hg9wv",
-      "column": 6,
+      "column": 0,
       "volume": 0.32,
       "loop": false,
       "fadeIn": 2000,
@@ -5870,14 +5881,15 @@
       "_orchestrationPlan": "premier",
       "trimStart": 3082,
       "trimEnd": 221936.3125,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783518863907_lfs6e9f7r_14",
       "soundId": "hrck_instrument_-_piano_hits_strings",
       "startSegmentId": "seg_1783344799946_89_g0smq",
       "endSegmentId": "seg_1783344799946_89_g0smq",
-      "column": 3,
+      "column": 0,
       "volume": 0.68,
       "loop": false,
       "fadeIn": 300,
@@ -5901,7 +5913,8 @@
           "fadeMs": 0,
           "_isAnchor": true
         }
-      ]
+      ],
+      "category": "music"
     },
     {
       "id": "st_1783522726615_gmv7wjoeh",
@@ -5957,7 +5970,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "low sustained cello drone, no melody, no lead instrument, non-melodic, textural only, dissonant undertone, slow tempo, sound-design hybrid score, evolving texture rather than theme",
       "_orchestrationSunoMode": "texture",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1783525311702_ctkek2xy1_1",
@@ -6055,7 +6069,7 @@
       "soundId": "suno_live_from_the_moon_1",
       "startSegmentId": "seg_1783344799946_120_68xsn",
       "endSegmentId": "seg_1783344799946_126_7jzqj",
-      "column": 6,
+      "column": 0,
       "volume": 0.31,
       "loop": true,
       "loopCrossfade": "long",
@@ -6093,14 +6107,15 @@
       "_orchestrationPlan": "intermediaire",
       "trimStart": 0,
       "trimEnd": 218305.2916666667,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783525311703_orypr4vrp_4",
       "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
       "startSegmentId": "seg_1783344799946_139_px4de",
       "endSegmentId": "seg_1783344799946_139_px4de",
-      "column": 6,
+      "column": 0,
       "volume": 0.48,
       "loop": false,
       "fadeIn": 300,
@@ -6124,7 +6139,8 @@
           "fadeMs": 0,
           "_isAnchor": true
         }
-      ]
+      ],
+      "category": "music"
     },
     {
       "id": "st_1783525311703_j25k4ku2j_5",
@@ -6391,7 +6407,7 @@
       "soundId": "suno_pizzicato_suprises_violin_2",
       "startSegmentId": "seg_1783344799946_130_escpc",
       "endSegmentId": "seg_1783344799946_135_ivv1g",
-      "column": 6,
+      "column": 0,
       "volume": 0.35,
       "loop": true,
       "loopCrossfade": "medium",
@@ -6434,7 +6450,8 @@
       "_orchestrationPlan": "premier",
       "trimStart": 2717,
       "trimEnd": 209214.6875,
-      "gainDb": 0
+      "gainDb": 0,
+      "category": "music"
     },
     {
       "id": "st_1783525311709_96y20mb5z_17",
@@ -6653,7 +6670,7 @@
       "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
       "startSegmentId": "seg_1783344799946_178_1515w",
       "endSegmentId": "seg_1783344799946_179_o7rzn",
-      "column": 6,
+      "column": 0,
       "volume": 0.18,
       "loop": false,
       "fadeIn": 4000,
@@ -6682,7 +6699,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "low sustained cello and double bass drone, no melody, no lead instrument, no hook, non-melodic, granular texture, unresolved harmonic tension, dark ambient hybrid score, textural only",
       "_orchestrationSunoMode": "texture",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1783531241040_fa6pxnjuy_8",
@@ -6858,7 +6876,7 @@
       "soundId": "dsgndron_simple_strings_02_b00m_one",
       "startSegmentId": "seg_1783344799946_167_1k3ie",
       "endSegmentId": "seg_1783344799946_171_7ahv6",
-      "column": 2,
+      "column": 0,
       "volume": 0.28,
       "loop": false,
       "fadeIn": 2000,
@@ -6882,7 +6900,8 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "same hopeful theme resolved, fuller strings and harp together, brighter register, still no percussion, tempo 84bpm, warm cinematic resolution",
       "_orchestrationSunoMode": "theme",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "category": "music"
     },
     {
       "id": "st_1783531241045_k7yv6katm_15",
