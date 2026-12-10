@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 const FONTS = [
   { label: 'Lora',      css: "'Lora', serif" },
   { label: 'Oanteh',    css: "'Oanteh', serif" },
-  { label: 'Benedict',    css: "'Benedict, regular" },
+  { label: 'Benedict',    css: "'Benedict Regular', serif" },
   { label: 'Terminal',  css: "'VT323', monospace" },
   { label: 'Script',    css: "'Meie Script', cursive" },
 ]

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildExportPrompt } from './OrchestrationPanel.jsx'
+import { readFileSync } from 'node:fs'
 
 const segments = [{ text: 'Elle poussa la porte du café.' }, { text: 'Dehors, la pluie redoublait.' }]
 
@@ -54,5 +55,25 @@ describe('prompt d\'orchestration — fiche de recherche et variété', () => {
   it('l\'ordre des sections est conservé : variété avant densité, fiche de recherche avant le format JSON', () => {
     expect(p.indexOf('## Variété et reprises')).toBeLessThan(p.indexOf('Densité et mixage'))
     expect(p.indexOf('## Fiche de recherche')).toBeLessThan(p.indexOf('## Format JSON de sortie'))
+  })
+})
+
+describe('musique entendue par les personnages = bruitage (étape 1, 10/12/2026)', () => {
+  const p = buildExportPrompt([{ text: 'Un groupe de jazz joue.' }], [])
+  it('la couche music est la zone Musique que le lecteur peut couper', () => {
+    expect(p).toContain('devient la zone **Musique**, que le lecteur peut couper')
+  })
+  it('une musique entendue par les personnages va en diegetic sequence', () => {
+    expect(p).toContain('**Une musique entendue par les personnages**')
+    expect(p).toContain('`layer: "diegetic"`, `diegeticMode: "sequence"`, jamais `"music"`')
+  })
+  it('automation permise sur le diégétique en séquence, pas sur le ponctuel', () => {
+    expect(p).toContain('Pas d\'`automationPoints` sur un diégétique "ponctuel"')
+    expect(p).not.toContain('Jamais d\'automationPoints sur les diégétiques')
+    expect(p).not.toContain('Jamais d\'`automationPoints` sur cette couche')
+  })
+  it('garde : le panoramique est gardé aussi quand layer vaut diegetic', () => {
+    const src = readFileSync(new URL('./OrchestrationPanel.jsx', import.meta.url), 'utf8')
+    expect(src).toContain("const isDiegetique = block.type === 'diegetique' || block.layer === 'diegetic'")
   })
 })

@@ -238,6 +238,8 @@ export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range =
   lines.push('- `automationPoints` quasi-systématiques : elle s\'efface pendant les dialogues, remonte pendant les descriptions.')
   lines.push('- `leitmotiv` obligatoire si lié à un personnage ou concept récurrent, sinon `null` (musique à l\'image).')
   lines.push('- Champ `sunoPrompt` optionnel — voir Section 10.')
+  lines.push('- Dans ILi, la couche "music" devient la zone **Musique**, que le lecteur peut couper dans ses réglages. Elle ne contient donc que la musique que les personnages n\'entendent pas.')
+  lines.push('- **Une musique entendue par les personnages** (un groupe dans la salle, une radio, une fanfare, un juke-box) est un bruitage : `layer: "diegetic"`, `diegeticMode: "sequence"`, jamais `"music"`. Si le lecteur coupe la musique, le groupe doit continuer de jouer dans la salle.')
   lines.push('- **La musique se mérite, elle n\'est pas un défaut.** Avant de créer un bloc music, demande-toi si le sound design seul (bed + atmosphere + diegetic) ne suffit pas déjà à porter la scène. Beaucoup de tension ou de mélancolie se joue très bien sans note de musique du tout — ne mets pas de musique juste parce qu\'une émotion existe.')
   lines.push('- Ce n\'est pas un objectif de quantité (ne compte pas les segments couverts) : c\'est un critère qualitatif, à juger scène par scène. Une scène de spectacle collectif, d\'ouverture, de clôture, ou de bascule émotionnelle nette peut légitimement appeler une musique à l\'image même sans tension dramatique — c\'est le rôle du compositeur de sublimer ou de contraster, pas seulement d\'accompagner les pics de tension. Ne saute pas ces occasions par réflexe de sobriété : juge chaque scène pour elle-même, pas par rapport à un quota global.')
   lines.push('')
@@ -247,7 +249,7 @@ export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range =
   lines.push('- Vise une présence diégétique régulière (au moins un événement, ponctuel ou en séquence, toutes les 8-12 segments quand l\'action le permet). Un texte sans diégétique pendant une longue plage est probablement un manque, pas un choix.')
   lines.push('- Ne laisse pas le mode "sequence" dominer systématiquement : un texte riche en action concrète mérite aussi des impacts ponctuels nets et brefs (un objet posé, une porte, un coup, un choc) — pas seulement des présences continues en fond.')
   lines.push('- Sème aussi des détails concrets qui n\'ont aucune importance dramatique : un texte vivant a de la texture même dans ses passages "neutres" (un geste, un matériau, un mouvement mentionné en passant). Ne réserve pas le diégétique aux seuls moments narrativement significatifs — c\'est cette densité de petits détails, pas seulement les grands beats, qui rend une fiction sonore captivante plutôt qu\'illustrative.')
-  lines.push('- Jamais d\'`automationPoints` sur cette couche.')
+  lines.push('- Pas d\'`automationPoints` sur un diégétique "ponctuel". Sur un diégétique "sequence", ils sont autorisés quand le son doit baisser puis remonter (une musique de source sous les répliques, une machine qui ralentit).')
   lines.push('')
   lines.push('### Couche "transition" — Rupture narrative')
   lines.push('- 1 segment, ponctuel, volume 0.45–0.70. Voir la boîte à outils de techniques en Section 9 — ne pas se limiter au whoosh/riser.')
@@ -266,7 +268,7 @@ export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range =
   lines.push('```')
   lines.push('`fadeMs` recommandés : instantané 0, imperceptible 300, court 600, naturel 1500, long 2500, scénique 5000, cinématique 10000.')
   lines.push('')
-  lines.push('Règles : toute musique qui couvre un dialogue descend pendant le dialogue et remonte après. Toute atmosphère qui s\'intensifie progressivement a des points intermédiaires. Minimum 2 points sur tout bloc de plus de 8 segments. Jamais d\'automationPoints sur les diégétiques. `automationPoints: []` si aucun point — ne jamais omettre le champ.')
+  lines.push('Règles : toute musique qui couvre un dialogue descend pendant le dialogue et remonte après. Toute atmosphère qui s\'intensifie progressivement a des points intermédiaires. Minimum 2 points sur tout bloc de plus de 8 segments. Jamais d\'automationPoints sur un diégétique ponctuel. `automationPoints: []` si aucun point — ne jamais omettre le champ.')
   lines.push('Ne crée jamais deux blocs du même `keyword` sur des segments contigus pour simuler une variation de volume dans le temps — un seul bloc avec des `automationPoints` suffit toujours pour ça.')
   lines.push('')
   lines.push('---')
@@ -934,7 +936,9 @@ function OrchestrationPanel({
       })()
       const delayMs = computeDelayFromTarget(block, segmentText)
       const automationPoints = buildAutomationPoints(block, start)
-      const isDiegetique = block.type === 'diegetique'
+      // Panoramique : gardé dès que le son est un bruitage, que Claude l'ait
+      // dit par `type` ou par `layer` (étape 1, 10/12/2026)
+      const isDiegetique = block.type === 'diegetique' || block.layer === 'diegetic'
       const pan = isDiegetique ? (block.pan ?? 0) : 0
       const panMode = isDiegetique ? (block.panMode ?? 'static') : 'static'
       return {

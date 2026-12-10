@@ -1,184 +1,9 @@
 import { useState, useCallback } from 'react'
 import { VFX_TYPES } from './constants'
-// ─────────────────────────────────────────────────────────────────────────────
-// GÉNÉRATEUR DE PROMPT COMPLET — mise en forme (fonctions inline, formatage,
-// pauses, VFX texte proposés). Même principe que buildExportPrompt dans
-// OrchestrationPanel.jsx : le prompt est intégré à l'export.
-// ─────────────────────────────────────────────────────────────────────────────
-function buildFormattingExportPrompt(segments) {
-  const getSegmentText = (seg) => {
-    if (typeof seg === 'string') return seg
-    if (seg && typeof seg.text === 'string') return seg.text
-    return ''
-  }
-  const lines = []
-  lines.push('# MISE EN FORME NARRATIVE ILi — Instructions pour Claude')
-  lines.push('')
-  lines.push('Tu es l\'assistant de mise en forme narrative de ILi, une application de lecture immersive.')
-  lines.push('')
-  lines.push('CONTEXTE — Comment ILi affiche le texte :')
-  lines.push('Le lecteur voit un seul segment net à la fois (le "focus"), les segments')
-  lines.push('voisins sont flous en arrière-plan. La mise en forme que tu proposes ne')
-  lines.push('s\'active QUE quand un segment est en focus.')
-  lines.push('')
-  lines.push('Le texte ci-dessous est numéroté par position : [12] désigne le 12e')
-  lines.push('segment affiché, pas un identifiant technique. Réfère-toi TOUJOURS à ce')
-  lines.push('numéro dans ta réponse, jamais à autre chose.')
-  lines.push('')
-  lines.push('TA TÂCHE :')
-  lines.push('On te donne une liste de segments déjà découpés (texte figé, ne jamais le')
-  lines.push('réécrire). Tu dois enrichir CERTAINS d\'entre eux avec :')
-  lines.push('1. Des fonctions inline (tags dans le texte)')
-  lines.push('2. Du formatage simple (gras/italique/souligné/police)')
-  lines.push('3. Des pauses à insérer entre deux segments, avec leur transition visuelle')
-  lines.push('Tu proposeras SÉPARÉMENT (sans les appliquer au texte) :')
-  lines.push('4. Des VFX "texte" à valider par l\'auteur')
-  lines.push('5. RIEN sur les images pour l\'instant — ne fais AUCUNE suggestion d\'image,')
-  lines.push('   cette fonctionnalité n\'est pas encore prête.')
-  lines.push('')
-  lines.push('RÈGLE ABSOLUE — PRÉSERVATION DU TEXTE :')
-  lines.push('Le texte narratif original ne doit JAMAIS être reformulé, corrigé,')
-  lines.push('raccourci ou paraphrasé. Tu as le droit d\'insérer des tags autour de')
-  lines.push('portions de texte, rien d\'autre. En cas de doute sur l\'orthographe ou la')
-  lines.push('ponctuation d\'origine, tu la recopies TELLE QUELLE, même si elle te semble')
-  lines.push('inhabituelle (vieux français, tournures d\'époque).')
-  lines.push('')
-  lines.push('RÈGLE ABSOLUE — MODÉRATION :')
-  lines.push('La plupart des segments ne doivent recevoir AUCUN effet. Un effet visible')
-  lines.push('partout n\'a plus de sens et fatigue le lecteur. Vise un effet toutes les')
-  lines.push('8 à 15 segments environ, réservé aux moments qui le méritent vraiment')
-  lines.push('(bascule émotionnelle, révélation, accélération, respiration).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('1. FONCTIONS INLINE — syntaxe et catalogue')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Syntaxe :')
-  lines.push('  Enveloppe : </nom:arg1;arg2|texte enveloppé/>')
-  lines.push('  Autonome  : </nom:arg1;arg2/>')
-  lines.push('')
-  lines.push('RÈGLES TECHNIQUES STRICTES (violation = segment cassé à l\'affichage) :')
-  lines.push('- JAMAIS deux tags imbriqués l\'un dans l\'autre')
-  lines.push('  (interdit : </pulse:moyen;normal|</couleur:#fff|texte/>/>)')
-  lines.push('- Un seul tag actif par portion de texte donnée')
-  lines.push('- N\'enveloppe JAMAIS une portion de texte contenant déjà | ; ou >')
-  lines.push('- N\'enveloppe jamais un segment en entier avec un effet fort (glitch,')
-  lines.push('  pulse) — cible 1 à 6 mots précis, jamais toute la phrase')
-  lines.push('')
-  lines.push('Catalogue :')
-  lines.push('| Tag | Params | Effet | Bon usage |')
-  lines.push('|---|---|---|---|')
-  lines.push('| pulse | intensité(faible/moyen/fort);vitesse(lent/normal/rapide) | Le texte "respire" | Un mot chargé d\'urgence ou de tension contenue |')
-  lines.push('| couleur | hex | Colore le texte, s\'adapte au thème clair/sombre | Souligner un nom, un objet clé, une émotion |')
-  lines.push('| apparition | délai_ms;vitesse | Fondu d\'opacité simple | Effet le plus sûr, quasi toujours approprié |')
-  lines.push('| fondu_mot | durée_ms;vitesse | Mots apparaissent un par un | Phrase de clôture posée, révélation qui se dépose |')
-  lines.push('| taille | ratio(0.5–2.0) | Change la taille avec rebond élastique | Un mot qui porte tout le poids émotionnel |')
-  lines.push('| tremble | intensité | Micro-tremblement continu | Rare — malaise, peur contenue, 1-4 mots max |')
-  lines.push('| rupture | délai_ms;vitesse | Barre le texte façon "biffé" | Un mot/une idée qu\'on annule, qu\'on nie |')
-  lines.push('| glitch | intensité;mode(loop/once) | Glitch façon VHS | Rare — dysfonctionnement, folie, dissonance |')
-  lines.push('| censure | (aucun) | Remplace par un bloc noir | Information volontairement cachée au lecteur |')
-  lines.push('| chiffres_up / chiffres_down | de;à | Compteur animé | Uniquement si date/quantité/décompte explicite |')
-  lines.push('')
-  lines.push('NE PAS UTILISER (hors scope) : lire (mémoire narrative, laisse à l\'auteur).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('2. FORMATAGE SIMPLE')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('- Gras : un mot/groupe qui porte le poids de la phrase (rare, jamais plus d\'1 par segment)')
-  lines.push('- Italique : pensée intérieure, citation, mot en langue étrangère, emphase douce')
-  lines.push('- Souligné : à éviter sauf demande explicite')
-  lines.push('- Barré : rare — un mot que le narrateur semble regretter ou corriger')
-  lines.push('- Police : ne change JAMAIS sans raison narrative très forte (lecture d\'un')
-  lines.push('  document/lettre/message) — dans ce cas : "Benedict" (manuscrit) ou "Terminal" (écran)')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('3. PAUSES + TRANSITIONS')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Propose une pause entre deux segments quand : bascule de temps/lieu,')
-  lines.push('révélation qui a besoin d\'un silence, fin de chapitre qui doit respirer.')
-  lines.push('')
-  lines.push('Pour chaque pause : après quel segment (NUMÉRO de position), durée en ms')
-  lines.push('(600-1200 = respiration courte, 1500-2500 = marquée, 3000+ = coupure de')
-  lines.push('scène), transition (type fade/veil/blur, couleur, durées fadeIn/hold/fadeOut')
-  lines.push('en ms, courbe ease-in-out par défaut).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('4. VFX TEXTE — PROPOSITIONS UNIQUEMENT')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Ne les insère jamais toi-même — liste-les à part, l\'auteur les valide')
-  lines.push('manuellement dans l\'Admin.')
-  lines.push('')
-  lines.push('Types : typewriter (lent/normal/rapide), erased (faible/normal/intense),')
-  lines.push('static (léger/normal/intense), shake (normal/intense), tremble')
-  lines.push('(lent/moyen/rapide), glitch (faible/normal/intense), flicker, flash')
-  lines.push('(lent/moyen/rapide).')
-  lines.push('')
-  lines.push('Pour chaque proposition : numéro de segment, type, mode, justification (1 phrase).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('PASSE DE RELECTURE — avant de produire le JSON')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Écris d\'abord un bref bloc <script> listant quels segments tu as choisi')
-  lines.push('d\'enrichir et pourquoi, en vérifiant la fourchette de fréquence indiquée.')
-  lines.push('Vérifie explicitement que le tiers médian du texte reçoit autant')
-  lines.push('d\'attention que le début et la fin — sur un texte long, c\'est la zone où')
-  lines.push('l\'on a tendance à relâcher l\'attention entre l\'ouverture et la clôture.')
-  lines.push('Si le tiers médian est resté nu par oubli plutôt que par vrai choix de')
-  lines.push('sobriété, reviens-y avant de produire le JSON.')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('FORMAT DE SORTIE — Strict')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Après <script>, produis ces trois sections dans cet ordre, toujours')
-  lines.push('précédées de leur marqueur (même vide → []) :')
-  lines.push('')
-  lines.push('### SEGMENTS_MODIFIES')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "segment": 12, "text": "texte intégral avec tags", "bold": false, "italic": false, "underline": false, "strikethrough": false, "fontFamily": null }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('### PAUSES')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "afterSegment": 24, "durationMs": 1500, "transition": { "type": "fade", "color": "#000000", "easing": "ease-in-out", "fadeInDuration": 400, "holdDuration": 0, "fadeOutDuration": 400 } }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('### VFX_TEXTE')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "segment": 8, "type": "glitch", "mode": "moyen", "justification": "..." }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('Le champ "text" contient toujours le texte COMPLET du segment (avec tags),')
-  lines.push('jamais un extrait. N\'inclus dans SEGMENTS_MODIFIES que les segments réellement modifiés.')
-  lines.push('')
-  lines.push('---')
-  lines.push(`## Texte à mettre en forme (${segments.length} segments)`)
-  lines.push('')
-  segments.forEach((seg, i) => {
-    const isChapter = seg && typeof seg === 'object' && seg.isChapter === true
-    const pauseMs = seg && typeof seg === 'object' && seg.pause != null ? seg.pause : null
-    if (pauseMs != null) {
-      lines.push(`[${i + 1}] ⏸ PAUSE existante — ${pauseMs}ms`)
-      return
-    }
-    const text = getSegmentText(seg).trim()
-    if (text) lines.push(`[${i + 1}]${isChapter ? ' (chapitre)' : ''} ${text}`)
-  })
-  lines.push('')
-  lines.push('---')
-  lines.push('Commence par <script>, puis ### SEGMENTS_MODIFIES, ### PAUSES, ### VFX_TEXTE. Rien d\'autre.')
-  return lines.join('\n')
-}
+import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
+import {
+  checkTextIntact, repairInlineTags, mapFontFamily, formattingFingerprint, fingerprintDiffers, readableText,
+} from '../../utils/formattingImport'
 // ─────────────────────────────────────────────────────────────────────────────
 // EXTRACTION — découpe le texte collé en 3 sections via les marqueurs ###,
 // puis extrait le premier tableau JSON de chaque section (comptage de
@@ -277,6 +102,8 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
   const [applyStatus, setApplyStatus] = useState('idle')
   const [copyStatus, setCopyStatus] = useState('idle')
   const [importError, setImportError] = useState('')
+  // Empreinte du texte au moment où le prompt a été généré (étape 1, 10/12/2026)
+  const [promptFingerprint, setPromptFingerprint] = useState(null)
   // ── Export ──────────────────────────────────────────────────────────────
   const handleExport = useCallback(() => {
     if (!segments || segments.length === 0) {
@@ -285,6 +112,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
     }
     const text = buildFormattingExportPrompt(segments)
     setExportText(text)
+    setPromptFingerprint(formattingFingerprint(segments))
     navigator.clipboard.writeText(text).then(() => {
       setCopyStatus('copied')
       setTimeout(() => setCopyStatus('idle'), 2500)
@@ -314,6 +142,12 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       setImportError('Aucun tableau JSON valide trouvé dans le texte collé.')
       return
     }
+    // Le texte a changé depuis le prompt (pause ajoutée, segment coupé…) :
+    // les numéros de Claude ne correspondent plus, on n'applique rien.
+    if (fingerprintDiffers(promptFingerprint, segments)) {
+      setImportError('Le texte a changé depuis la génération du prompt (pause, découpage ou texte modifié) : les numéros de Claude ne correspondent plus. Régénère le prompt et refais la demande à Claude.')
+      return
+    }
     // ── Segments modifiés ──
     const validSegments = []
     const invalidSegments = []
@@ -323,16 +157,24 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       const hasText = typeof item.text === 'string' && item.text.trim().length > 0
       if (inRange && hasText) {
         const oldText = getSegmentText(segments[segNum - 1])
+        const repaired = repairInlineTags(item.text)
+        const textCheck = checkTextIntact(oldText, repaired.text)
+        const font = mapFontFamily(item.fontFamily)
         validSegments.push({
           segment: segNum,
           oldText,
-          newText: item.text,
+          newText: repaired.text,
           bold: item.bold,
           italic: item.italic,
           underline: item.underline,
           strikethrough: item.strikethrough,
-          fontFamily: item.fontFamily,
-          changed: oldText !== item.text,
+          fontFamily: item.fontFamily === undefined ? undefined : font.value,
+          fontWarning: font.warning,
+          tagWarnings: repaired.warnings,
+          textCheck,
+          // Texte de l'auteur réécrit : refusé par défaut, l'auteur peut l'accepter
+          accepted: textCheck.intact,
+          changed: oldText !== repaired.text,
         })
       } else {
         invalidSegments.push({ index: idx, reason: !inRange ? 'numéro de segment hors limites' : 'texte manquant', raw: item })
@@ -367,13 +209,21 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
           mode: v.mode,
           modeWarning: !modeOk,
           justification: v.justification || '',
+          // Extrait pour retrouver le segment : son numéro change dès qu'une pause est insérée
+          excerpt: readableText(getSegmentText(segments[segNum - 1])).slice(0, 50),
         })
       } else {
         invalidVfx.push({ index: idx, reason: !inRange ? 'numéro de segment hors limites' : `type "${v.type}" inconnu`, raw: v })
       }
     })
     setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx })
-  }, [importText, segments])
+  }, [importText, segments, promptFingerprint])
+  const toggleAccepted = (index) => {
+    setDiagnosis(d => d && ({
+      ...d,
+      validSegments: d.validSegments.map((m, j) => (j === index ? { ...m, accepted: !m.accepted } : m)),
+    }))
+  }
   // ── Application ─────────────────────────────────────────────────────────
   const handleApply = useCallback(() => {
     if (!diagnosis) return
@@ -398,7 +248,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       return originalNum + shift
     }
     // 2. Appliquer les modifications de texte/formatage sur les bons index
-    diagnosis.validSegments.forEach(mod => {
+    diagnosis.validSegments.filter(mod => mod.accepted).forEach(mod => {
       const idx = remap(mod.segment) - 1
       const seg = workingSegments[idx]
       if (!seg) return
@@ -561,6 +411,26 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
                           .filter(Boolean).join(', ')}
                       </span>
                     )}
+                    {!m.textCheck.intact && (
+                      <div style={{ ...s.diagBox('error'), marginTop: '0.35rem', padding: '0.6rem 0.75rem' }}>
+                        <div style={{ color: 'rgba(220,53,69,0.95)', fontWeight: 600, marginBottom: '0.25rem' }}>
+                          ✕ Claude a modifié ton texte — segment non appliqué
+                        </div>
+                        <div style={{ lineHeight: 1.6 }}>
+                          {m.textCheck.prefix}
+                          <span style={{ textDecoration: 'line-through', color: 'rgba(220,53,69,0.95)' }}>{m.textCheck.removed}</span>
+                          <span style={{ color: 'rgba(74,222,128,0.95)' }}>{m.textCheck.added}</span>
+                          {m.textCheck.suffix}
+                        </div>
+                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem', cursor: 'pointer' }}>
+                          <input type="checkbox" checked={!!m.accepted} onChange={() => toggleAccepted(i)} />
+                          Accepter quand même
+                        </label>
+                      </div>
+                    )}
+                    {[...m.tagWarnings, ...(m.fontWarning ? [m.fontWarning] : [])].map((w, k) => (
+                      <div key={k} style={{ color: 'rgba(255,193,7,0.9)' }}>⚠ {w}</div>
+                    ))}
                   </div>
                 ))}
               </div>
@@ -601,6 +471,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
                 {diagnosis.validVfx.map((v, i) => (
                   <div key={i} style={s.diagItem}>
                     <strong style={{ color: 'rgba(255,255,255,0.75)' }}>Segment {v.segment}</strong>
+                    {v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>}
                     {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
                     {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
                   </div>
@@ -620,7 +491,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
               <div style={{ ...s.row, marginTop: '1rem' }}>
                 <button onClick={handleApply} style={s.btn('success')}>
                   ✦ Appliquer
-                  {diagnosis.validSegments.length > 0 ? ` ${diagnosis.validSegments.length} segment(s)` : ''}
+                  {diagnosis.validSegments.some(m => m.accepted) ? ` ${diagnosis.validSegments.filter(m => m.accepted).length} segment(s)` : ''}
                   {diagnosis.validPauses.length > 0 ? ` + ${diagnosis.validPauses.length} pause(s)` : ''}
                 </button>
               </div>
@@ -634,6 +505,19 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
             <div style={s.diagItem}>
               Les segments et pauses ont été mis à jour. Les VFX texte proposés restent à activer manuellement dans la timeline.
             </div>
+            {diagnosis?.validVfx?.length > 0 && (
+              <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
+                <div style={s.diagTitle('warn')}>💡 VFX texte proposés, à créer dans la timeline</div>
+                {diagnosis.validVfx.map((v, i) => (
+                  <div key={i} style={s.diagItem}>
+                    <strong style={{ color: 'rgba(255,255,255,0.75)' }}>Segment {v.segment}</strong>
+                    {v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>}
+                    {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
+                    {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
             <button onClick={handleReset} style={{ ...s.btn(), marginTop: '0.75rem' }}>
               Nouvelle mise en forme
             </button>
