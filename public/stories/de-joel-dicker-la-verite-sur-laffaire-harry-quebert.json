@@ -408,7 +408,7 @@
       ],
       "text": "C’est par cet appel que débuta le fait divers qui secoua la ville d’Aurora, dans le New Hampshire. Ce jour-là, </couleur:#a13d3d|Nola Kellergan/>, quinze ans,",
       "breakAt": 99,
-      "isLeader": false,
+      "isLeader": true,
       "audioEvents": [
         {
           "action": "fadeIn",
@@ -584,7 +584,8 @@
           "soundId": "13_s03_ville",
           "duration": 3000
         }
-      ]
+      ],
+      "dialogueOverride": "continue"
     },
     {
       "id": "seg_1785403581125_a_gthnr",
@@ -682,11 +683,6 @@
       "audioEvents": [
         {
           "action": "fadeOut",
-          "soundId": "ambrest_restaurant_bar_staged_clock_01_b00m_one_5_",
-          "duration": 3300
-        },
-        {
-          "action": "fadeOut",
           "soundId": "59_s02a_repas_2_",
           "duration": 1000
         }
@@ -703,10 +699,15 @@
       "isLeader": false,
       "audioEvents": [
         {
+          "action": "fadeOut",
+          "soundId": "ambrest_restaurant_bar_staged_clock_01_b00m_one_5_",
+          "duration": 3300
+        },
+        {
           "action": "fadeIn",
           "soundId": "ambind_storage_hall_daytime_activity_front_distant_plane_01_b00m_one",
-          "volume": 0.15,
-          "gainDb": 0,
+          "volume": 0.35,
+          "gainDb": 10,
           "duration": 2000,
           "delay": 0,
           "loop": true
@@ -738,11 +739,6 @@
           "gainDb": 0,
           "delay": 0,
           "loop": false
-        },
-        {
-          "action": "fadeOut",
-          "soundId": "elevator_old_style_1",
-          "duration": 2600
         },
         {
           "action": "fadeIn",
@@ -817,7 +813,7 @@
         {
           "action": "fadeIn",
           "soundId": "13_s03_ville",
-          "volume": 0.16,
+          "volume": 0.3,
           "gainDb": 0,
           "duration": 2000,
           "delay": 0,
@@ -826,7 +822,7 @@
         {
           "action": "fadeIn",
           "soundId": "groupe_de_jazz",
-          "volume": 0.3,
+          "volume": 0.25,
           "gainDb": 0,
           "duration": 2000,
           "delay": 0,
@@ -902,7 +898,13 @@
       "text": "qui était seulement le deuxième de ma carrière, j’étais devenu l’écrivain le plus en vue du pays.",
       "breakAt": null,
       "isLeader": false,
-      "audioEvents": []
+      "audioEvents": [
+        {
+          "action": "fadeOut",
+          "soundId": "groupe_de_jazz",
+          "duration": 1000
+        }
+      ]
     },
     {
       "id": "seg_1785400977417_35_eudnv",
@@ -914,14 +916,26 @@
       "isLeader": true,
       "audioEvents": [
         {
+          "action": "fadeIn",
+          "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
+          "volume": 0.24,
+          "gainDb": 0,
+          "duration": 1000,
+          "delay": 0,
+          "loop": false
+        },
+        {
           "action": "fadeOut",
           "soundId": "13_s03_ville",
           "duration": 2500
         },
         {
-          "action": "fadeOut",
-          "soundId": "groupe_de_jazz",
-          "duration": 1000
+          "action": "play",
+          "soundId": "ferrum_-_sub_punch_04",
+          "volume": 0.65,
+          "gainDb": 0,
+          "delay": 0,
+          "loop": false
         }
       ]
     },
@@ -933,25 +947,7 @@
       "text": "avait éclaté quelques mois plus tôt, au début de l’été, lorsqu’on avait retrouvé </pulse:faible;lent|les restes/> d’une jeune fille disparue depuis trente-trois ans.",
       "breakAt": null,
       "isLeader": false,
-      "audioEvents": [
-        {
-          "action": "fadeIn",
-          "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
-          "volume": 0.24,
-          "gainDb": 0,
-          "duration": 1000,
-          "delay": 0,
-          "loop": false
-        },
-        {
-          "action": "play",
-          "soundId": "ferrum_-_sub_punch_04",
-          "volume": 0.65,
-          "gainDb": 0,
-          "delay": 0,
-          "loop": false
-        }
-      ],
+      "audioEvents": [],
       "bold": false,
       "italic": false,
       "underline": false,
@@ -970,7 +966,7 @@
         {
           "action": "fadeIn",
           "soundId": "dsgnerie_musical_pad_dark_space_horror_02_b00m_one",
-          "volume": 0.51,
+          "volume": 0.55,
           "gainDb": 0,
           "duration": 3000,
           "delay": 0,
@@ -1103,7 +1099,7 @@
           "action": "play",
           "soundId": "music_a_la_radio",
           "volume": 0.22,
-          "gainDb": 0,
+          "gainDb": -2.5,
           "delay": 0,
           "loop": true
         }
@@ -1117,7 +1113,8 @@
       "text": "- Je ne sais pas, Harry. Vous pensez qu’un jour j’y arriverai ? - À quoi ?",
       "breakAt": 64,
       "isLeader": false,
-      "audioEvents": []
+      "audioEvents": [],
+      "dialogueOverride": "off"
     },
     {
       "id": "seg_1785400977417_42_h1m3t",
@@ -1188,7 +1185,8 @@
           "delay": 0,
           "loop": true
         }
-      ]
+      ],
+      "dialogueOverride": "off"
     },
     {
       "id": "seg_1785400977417_45_ek5if",
@@ -1231,7 +1229,7 @@
       "audioEvents": []
     },
     {
-      "text": "</À suivre.../>",
+      "text": "</fondu_mot:1200;lent|À suivre.../>",
       "id": "seg_1797013101642",
       "breakAt": null,
       "bold": true,
@@ -1341,7 +1339,7 @@
       "id": "st_1785496634092_yvi5ld2qd_3",
       "soundId": "ambrest_restaurant_bar_staged_clock_01_b00m_one_5_",
       "startSegmentId": "seg_1785403581125_a_gthnr",
-      "endSegmentId": "seg_1785400977417_24_7g1z7",
+      "endSegmentId": "seg_1785400977417_25_j67p5",
       "column": 0,
       "volume": 0.17,
       "loop": true,
@@ -1359,7 +1357,15 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "arriere"
+      "_orchestrationPlan": "arriere",
+      "automationPoints": [
+        {
+          "segmentId": "seg_1785403581125_a_gthnr",
+          "volume": 0.17,
+          "fadeMs": 0,
+          "_isAnchor": true
+        }
+      ]
     },
     {
       "id": "st_1785496634092_ly9qwa81w_4",
@@ -1382,12 +1388,15 @@
       "_orchestrationDiegeticMode": "ponctuel",
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "premier"
+      "_orchestrationPlan": "premier",
+      "trimStart": 0,
+      "trimEnd": 2915,
+      "gainDb": 0
     },
     {
       "id": "st_1785496634092_gd8jkhaqn_5",
       "soundId": "suno_the_last_farewell_-_cello_rubato_funeral",
-      "startSegmentId": "seg_1785400977417_36_krjq4",
+      "startSegmentId": "seg_1785400977417_35_eudnv",
       "endSegmentId": "seg_1785403686860_b_wgzns",
       "column": 0,
       "volume": 0.24,
@@ -1784,8 +1793,8 @@
       "soundId": "ambind_storage_hall_daytime_activity_front_distant_plane_01_b00m_one",
       "startSegmentId": "seg_1785400977417_25_j67p5",
       "endSegmentId": "seg_1785400977417_29_vvo9j",
-      "column": 1,
-      "volume": 0.15,
+      "column": 4,
+      "volume": 0.35,
       "loop": true,
       "loopCrossfade": "medium",
       "fadeIn": 2000,
@@ -1801,18 +1810,29 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "arriere"
+      "_orchestrationPlan": "arriere",
+      "trimStart": 0,
+      "trimEnd": 30047.981859410433,
+      "gainDb": 10,
+      "automationPoints": [
+        {
+          "segmentId": "seg_1785400977417_25_j67p5",
+          "volume": 0.35,
+          "fadeMs": 0,
+          "_isAnchor": true
+        }
+      ]
     },
     {
       "id": "st_1785496634093_lgxs692at_19",
       "soundId": "elevator_old_style_1",
       "startSegmentId": "seg_1785400977417_25_j67p5",
-      "endSegmentId": "seg_1785400977417_26_lg9yi",
-      "column": 0,
+      "endSegmentId": "seg_1785400977417_25_j67p5",
+      "column": 5,
       "volume": 0.5,
       "loop": false,
       "fadeIn": 0,
-      "fadeOut": 2600,
+      "fadeOut": 0,
       "delay": 0,
       "pan": 0,
       "panMode": "static",
@@ -1834,7 +1854,7 @@
       "_orchestrationSunoMode": null,
       "_orchestrationPlan": "premier",
       "trimStart": 0,
-      "trimEnd": 2472,
+      "trimEnd": 2471.9954648526077,
       "gainDb": 0
     },
     {
@@ -1860,7 +1880,7 @@
       "_orchestrationSunoMode": null,
       "_orchestrationPlan": "intermediaire",
       "trimStart": 6919,
-      "trimEnd": 19656,
+      "trimEnd": 19655.98639455782,
       "gainDb": 0
     },
     {
@@ -1869,7 +1889,7 @@
       "startSegmentId": "seg_1785403655914_a_u8zlh",
       "endSegmentId": "seg_1785400977417_35_eudnv",
       "column": 0,
-      "volume": 0.16,
+      "volume": 0.3,
       "loop": true,
       "loopCrossfade": "medium",
       "fadeIn": 2000,
@@ -1885,15 +1905,23 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "arriere"
+      "_orchestrationPlan": "arriere",
+      "automationPoints": [
+        {
+          "segmentId": "seg_1785403655914_a_u8zlh",
+          "volume": 0.3,
+          "fadeMs": 0,
+          "_isAnchor": true
+        }
+      ]
     },
     {
       "id": "st_1785496634093_avic9cfhz_22",
       "soundId": "groupe_de_jazz",
       "startSegmentId": "seg_1785403655914_a_u8zlh",
-      "endSegmentId": "seg_1785400977417_35_eudnv",
+      "endSegmentId": "seg_1785400977417_34_y2ph6",
       "column": 1,
-      "volume": 0.3,
+      "volume": 0.25,
       "loop": true,
       "loopCrossfade": "medium",
       "fadeIn": 2000,
@@ -1904,13 +1932,19 @@
       "muted": false,
       "automationPoints": [
         {
+          "segmentId": "seg_1785403655914_a_u8zlh",
+          "volume": 0.25,
+          "fadeMs": 0,
+          "_isAnchor": true
+        },
+        {
           "segmentId": "seg_1785400977417_32_08u8h",
-          "volume": 0.14,
+          "volume": 0.11666666666666654,
           "fadeMs": 1500
         },
         {
           "segmentId": "seg_1785400977417_34_y2ph6",
-          "volume": 0.28,
+          "volume": 0.23333333333333328,
           "fadeMs": 1500
         }
       ],
@@ -1975,8 +2009,8 @@
     {
       "id": "st_1785496634093_s6h9puq40_25",
       "soundId": "ferrum_-_sub_punch_04",
-      "startSegmentId": "seg_1785400977417_36_krjq4",
-      "endSegmentId": "seg_1785400977417_36_krjq4",
+      "startSegmentId": "seg_1785400977417_35_eudnv",
+      "endSegmentId": "seg_1785400977417_35_eudnv",
       "column": 1,
       "volume": 0.65,
       "loop": false,
@@ -2001,7 +2035,7 @@
       "startSegmentId": "seg_1785403686860_a_a9wyf",
       "endSegmentId": "seg_pause_1785403393446_1_om06y",
       "column": 1,
-      "volume": 0.51,
+      "volume": 0.55,
       "loop": true,
       "loopCrossfade": "long",
       "fadeIn": 3000,
@@ -2013,7 +2047,7 @@
       "automationPoints": [
         {
           "segmentId": "seg_1785403686860_a_a9wyf",
-          "volume": 0.51,
+          "volume": 0.55,
           "fadeMs": 0,
           "_isAnchor": true
         }
@@ -2025,7 +2059,10 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": null,
       "_orchestrationSunoMode": null,
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "trimStart": 0,
+      "trimEnd": 12438.004535147393,
+      "gainDb": 0
     },
     {
       "id": "st_1785496634094_he3r13ft6_27",
@@ -2213,7 +2250,10 @@
       "_orchestrationDiegeticMode": null,
       "_orchestrationSunoPrompt": "sparse solo piano, warm but uncertain mood, minor key, slow tempo 58bpm, close intimate recording, no percussion, gentle dynamics",
       "_orchestrationSunoMode": "theme",
-      "_orchestrationPlan": "intermediaire"
+      "_orchestrationPlan": "intermediaire",
+      "trimStart": 0,
+      "trimEnd": 77985.26077097506,
+      "gainDb": -2.5
     },
     {
       "id": "st_1785496634094_n208klqg2_33",
