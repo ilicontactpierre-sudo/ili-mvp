@@ -398,7 +398,7 @@
       "lines": [
         "Rob éclate de rire."
       ],
-      "text": "Rob éclate de rire. Ses yeux la dévisages avec un amour sans équivoque.",
+      "text": "Rob éclate de rire. Ses yeux la dévisagent avec un amour sans équivoque.",
       "breakAt": 20,
       "isLeader": false,
       "delay": 800,
@@ -409,7 +409,7 @@
       "lines": [
         "Il décide de simuler une interview, tendant à Rim sa coupe de champagne comme on tend un micro,"
       ],
-      "text": "Soudain, il prend la coupe de champagne de Rim, la finit cul sec, puis la tend vers elle, à quelque centimètre du visage, comme on tend un micro,",
+      "text": "Soudain, il prend la coupe de champagne de Rim, la finit cul sec, puis la tend vers elle, à quelque centimètres du visage, comme on tend un micro,",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": []
@@ -429,7 +429,7 @@
       "lines": [
         "- Un petit mot peut être pour nos téléspectateurs qui vous admirent tant ?"
       ],
-      "text": "</couleur:#fff0c7|Un petit mot peut être pour nos téléspectateurs qui vous admirent tant ?/> Elle prend un air sérieux.\n\n</couleur:#daf6e5|J’aimerai d’abord remercier toute ma famille qui a su ne PAS croire en moi et me donner la force. />",
+      "text": "</couleur:#fff0c7|Un petit mot peut être pour nos téléspectateurs qui vous admirent tant ?/> Elle prend un air sérieux.\n\n</couleur:#daf6e5|J’aimerais d’abord remercier toute ma famille qui a su ne PAS croire en moi et me donner la force. />",
       "breakAt": 93,
       "isLeader": false,
       "delay": 2800,
@@ -463,7 +463,7 @@
       "lines": [
         "- Je remercie aussi Marcel, notre raison d’être,"
       ],
-      "text": "</couleur:#daf6e5|Je remercie aussi Marcel, notre raison d’être, qui nous unis pour la vie, et sans qui nos nuits existeraient encore./> Rob lève son verre, hochant de la tête.",
+      "text": "</couleur:#daf6e5|Je remercie aussi Marcel, notre raison d’être, qui nous unit pour la vie, et sans qui nos nuits existeraient encore./> Rob lève son verre, hochant de la tête.",
       "breakAt": 137,
       "isLeader": false,
       "delay": 1600,
@@ -526,7 +526,7 @@
       "lines": [
         "« Ils disent tous que ça va me manquer… Le terrain,"
       ],
-      "text": "</couleur:#daf6e5|Ils disent tous que ça va me manquer… Le terrain, l'adrénaline, les collègues, le danger./> Elle fait une de ces grimaces sur-jouées dont elle seule a le secret.",
+      "text": "</couleur:#daf6e5|Ils disent tous que ça va me manquer… Le terrain, l'adrénaline, les collègues, le danger./> Elle fait une de ces grimaces surjouées dont elle seule a le secret.",
       "breakAt": null,
       "isLeader": false,
       "delay": 3400,
@@ -537,7 +537,7 @@
       "lines": [
         "- C'est mal te connaitre !"
       ],
-      "text": "</couleur:#fff0c7|C'est mal te connaitre !/>\nLeurs rires complices couvrent le groupe de jazz.",
+      "text": "</couleur:#fff0c7|C'est mal te connaître !/>\nLeurs rires complices couvrent le groupe de jazz.",
       "breakAt": null,
       "isLeader": false,
       "delay": 1200,
@@ -568,7 +568,7 @@
       "lines": [
         "les 18 jours qui arrivent seront surement les jours les plus longs de leur vie."
       ],
-      "text": "les 18 jours qui arrivent seront surement les jours les plus longs de leur vie.",
+      "text": "les 18 jours qui arrivent seront sûrement les jours les plus longs de leur vie.",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": []
@@ -621,7 +621,7 @@
       "lines": [
         "Ils décident de prendre un dernier verre au Winchester,"
       ],
-      "text": "Ils décident de prendre un dernier verre au Winchester, leur bar préféré, là où tout à commencé.",
+      "text": "Ils décident de prendre un dernier verre au Winchester, leur bar préféré, là où tout a commencé.",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": [
@@ -902,7 +902,7 @@
       "lines": [
         "Les paupières en bernes, Rim sonde son lit d’un étirement gracieux."
       ],
-      "text": "Les paupières en bernes, Rim sonde son lit d’un étirement gracieux. Sentir son petit corps chaud et entendre le doux son de sa voix… \nAucun doute, ce matin sera un de ces matins heureux.",
+      "text": "Les paupières en berne, Rim sonde son lit d’un étirement gracieux. Sentir son petit corps chaud et entendre le doux son de sa voix… \nAucun doute, ce matin sera un de ces matins heureux.",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": [
@@ -930,7 +930,7 @@
       "lines": [
         "La lumière du soleil frappe la rétine de Rim laissant apparaitre ses yeux verts électriques."
       ],
-      "text": "La lumière du soleil frappe la rétine de Rim laissant apparaitre ses yeux verts électriques. Une pensée furtive vient renforcer ce moment : plus que 15 jours. Le sourire en coin, elle sait ce qui lui reste à faire :",
+      "text": "La lumière du soleil frappe la rétine de Rim laissant apparaître ses yeux verts électriques. Une pensée furtive vient renforcer ce moment : plus que 15 jours. Le sourire en coin, elle sait ce qui lui reste à faire :",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": [
@@ -1230,7 +1230,7 @@
       "lines": [
         "Un dernier coup d'œil aux camarades qui resteront ici."
       ],
-      "text": "Un dernier coup d'œil aux camarades qui resteront ici. Tous ont la tête basse et les épaules en bernes. Pourtant, Rob le sait, personne ne manque de courage ici, mais ils tiennent juste à la vie…",
+      "text": "Un dernier coup d'œil aux camarades qui resteront ici. Tous ont la tête basse et les épaules en berne. Pourtant, Rob le sait, personne ne manque de courage ici, mais ils tiennent juste à la vie…",
       "breakAt": null,
       "isLeader": true,
       "audioEvents": [],
@@ -1293,7 +1293,7 @@
         "Durant toute sa carrière, on l’avait préparé pour ce genre de mission.",
         "Six ans qu’il s’entraine avec les collègues à tout type de scénario."
       ],
-      "text": "Durant toute sa carrière, on l’avait préparé pour ce genre de mission. Six ans qu’il s’entraine avec les collègues à tout type de scénario. Et pourtant, de toute évidence, Rob sait qu’il n’est pas prêt.",
+      "text": "Durant toute sa carrière, on l’avait préparé pour ce genre de mission. Six ans qu’il s’entraîne avec les collègues à tout type de scénario. Et pourtant, de toute évidence, Rob sait qu’il n’est pas prêt.",
       "breakAt": 140,
       "isLeader": false,
       "audioEvents": [
@@ -1385,7 +1385,7 @@
       "lines": [
         "Armes aux points, ils essaient de garder les yeux rivés droit devant,"
       ],
-      "text": "Armes aux points, ils essaient de garder les yeux rivés droit devant, lutant pour ne pas croiser les regards éteints qui jonchent le sol. \nAu détour d'un énième couloir, Jim, dépiégeur fraîchement affecté aux forces spéciales, repère la lumière verte d'un sas de niveau 4.",
+      "text": "Armes aux poings, ils essaient de garder les yeux rivés droit devant, luttant pour ne pas croiser les regards éteints qui jonchent le sol. \nAu détour d'un énième couloir, Jim, dépiégeur fraîchement affecté aux forces spéciales, repère la lumière verte d'un sas de niveau 4.",
       "breakAt": null,
       "isLeader": false,
       "audioEvents": [
