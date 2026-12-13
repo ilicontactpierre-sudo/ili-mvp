@@ -74,14 +74,14 @@ describe('branchement des boutons de la carte (gardes)', () => {
 
 describe('branchement dans le panneau du bloc (gardes)', () => {
   const panel = fs.readFileSync('src/components/admin/SoundBlockPanel.jsx', 'utf8')
-  it('un clic dans la carte ne ferme pas le panneau', () => {
-    expect(panel).toContain("e.target.closest('[data-fiche-card]')")
-  })
-  it('la carte est rendue à côté du panneau, avec la recherche en bibliothèque branchée', () => {
-    expect(panel).toContain('hasOrchestrationFiche(editedTrack) && createPortal(')
-    expect(panel).toContain('<OrchestrationFicheCard')
-    expect(panel).toContain('anchorRef={panelRef}')
+  // Étape 2a (13/12/2026) : le panneau est ancré dans l'inspecteur ; la fiche s'y affiche
+  // en ligne (onglet « Changer le son ») au lieu d'une carte flottante à côté.
+  it('la fiche s\'affiche dans le panneau, avec la recherche en bibliothèque branchée', () => {
+    expect(panel).toContain('<OrchestrationFicheCard inline track={editedTrack}')
     expect(panel).toContain('setPickerInitialSearch(query); setShowSoundPicker(true)')
+  })
+  it('le panneau ancré ne se ferme plus au clic à côté', () => {
+    expect(panel).not.toContain("document.addEventListener('mousedown'")
   })
   it('la carte vient avant le sélecteur de sons et ne modifie pas la carte « Note Claude » existante', () => {
     expect(panel.indexOf('<OrchestrationFicheCard')).toBeLessThan(panel.indexOf('<SoundLibraryPicker'))

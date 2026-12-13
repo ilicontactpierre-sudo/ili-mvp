@@ -31,7 +31,8 @@ const ICON_SEARCH = 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-4.3-4.3'
 const ICON_LINK = 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'
 const ICON_COPY = 'M9 9h10v10H9zM5 15V5h10'
 
-function OrchestrationFicheCard({ track, anchorRef, onSearchLibrary }) {
+// inline (étape 2a, 13/12/2026) : la fiche s'affiche dans l'inspecteur, sans fenêtre à part.
+function OrchestrationFicheCard({ track, anchorRef, onSearchLibrary, inline = false }) {
   const [placement, setPlacement] = useState(null)
   const [selected, setSelected] = useState(0)
   const [openRow, setOpenRow] = useState(null)
@@ -39,6 +40,7 @@ function OrchestrationFicheCard({ track, anchorRef, onSearchLibrary }) {
   const [overlayOpen, setOverlayOpen] = useState(false)
 
   useEffect(() => {
+    if (inline) return undefined
     const update = () => {
       const el = anchorRef && anchorRef.current
       if (!el) return
@@ -58,7 +60,7 @@ function OrchestrationFicheCard({ track, anchorRef, onSearchLibrary }) {
       window.removeEventListener('resize', update)
       if (observer) observer.disconnect()
     }
-  }, [anchorRef])
+  }, [anchorRef, inline])
 
   if (!hasOrchestrationFiche(track)) return null
 
@@ -200,6 +202,10 @@ function OrchestrationFicheCard({ track, anchorRef, onSearchLibrary }) {
     overflowX: 'hidden',
     scrollbarWidth: 'thin',
     zIndex: 1001,
+  }
+
+  if (inline) {
+    return <div data-fiche-card style={{ color: '#ececec', fontFamily: FONT }}>{body}</div>
   }
 
   if (placement && placement.mode === 'overlay') {

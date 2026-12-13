@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { Howl } from 'howler'
-import { CATEGORY_COLORS, SOUND_BLOCK_COLORS, getVolumeColor } from './constants'
-import WaveformTrimmer from './WaveformTrimmer'
+import { SOUND_BLOCK_COLORS, getVolumeColor } from './constants'
+import InlineWaveform from './InlineWaveform'
 import SoundLibraryPicker from './SoundLibraryPicker'
 import AudioEngine from '../../engine/AudioEngine'
 import OrchestrationFicheCard from './OrchestrationFicheCard'
@@ -32,18 +32,23 @@ function SoundBlockPanel({
   segments,
   soundLibrary,
   adminPassword,
-  onSave, 
   onRealTimeUpdate,
   onClose,
   onDelete,
   onSoundReplace,
   onSoundsImported,
+  // Inspecteur de segment (étape 2a, 13/12/2026) : le panneau est ancré dans
+  // l'inspecteur. Chaque réglage s'applique en direct (onLiveChange) ; en le
+  // repliant, on enregistre une étape d'historique (onCommit).
+  onLiveChange,
+  onCommit,
+  onCollapse,
 }) {
   const [editedTrack, setEditedTrack] = useState({ ...soundTrack })
-  const [showDelayInput, setShowDelayInput] = useState(false)
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-  const [isAnimating, setIsAnimating] = useState(false)
-  const [showTrimmer, setShowTrimmer] = useState(false)
+  const isGhost = soundTrack.broken === true
+  const [tab, setTab] = useState(isGhost ? 'find' : 'set')
+  const [showSegPop, setShowSegPop] = useState(false)
   const [showSoundPicker, setShowSoundPicker] = useState(false)
   const [showSunoPrompt, setShowSunoPrompt] = useState(false)
   const [sunoCopyStatus, setSunoCopyStatus] = useState('idle')
@@ -53,7 +58,11 @@ function SoundBlockPanel({
   const [startSegText, setStartSegText] = useState('')
   const [endSegText, setEndSegText] = useState('')
   const panelRef = useRef(null)
-  const animationRef = useRef(null)
+  // Enregistrement : état de départ, dernière version, bloc supprimé.
+  const initialJsonRef = useRef(JSON.stringify(soundTrack))
+  const latestRef = useRef(editedTrack)
+  const deletedRef = useRef(false)
+  const liveReadyRef = useRef(false)
   // Repère l'id du bloc dont l'état local (editedTrack) a été synchronisé en
   // dernier. Sert à ne resynchroniser QUE quand on change réellement de bloc
   // édité, jamais à chaque re-render du parent avec un objet soundTrack
@@ -99,7 +108,6 @@ function SoundBlockPanel({
     stopPreview()
     setEditedTrack({ ...soundTrack })
     setShowDeleteConfirm(false)
-    setShowDelayInput(false)
     // Resynchroniser le texte affiché des champs segment début/fin
     const findIdx = (id) => {
       if (!id) return -1
@@ -122,54 +130,36 @@ function SoundBlockPanel({
     return () => stopPreview()
   }, [stopPreview])
 
-  // Animation de rotation pour loop
-  useEffect(() => {
-    if (editedTrack.loop) {
-      setIsAnimating(true)
-    } else {
-      setIsAnimating(false)
-      if (animationRef.current) {
-        cancelAnimationFrame(animationRef.current)
-      }
-    }
-  }, [editedTrack.loop])
-
-  const handleClose = useCallback(() => {
-    // Sauvegarde finale si nécessaire
-    if (onSave) {
-      onSave(editedTrack)
-    }
-    onClose()
-  }, [editedTrack, onSave, onClose])
-
-  // Fermer si clic en dehors
-  useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (showSoundPicker) return
-      if (e.target && e.target.closest && e.target.closest('[data-fiche-card]')) return
-      if (panelRef.current && !panelRef.current.contains(e.target)) {
-        handleClose()
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
-  }, [handleClose, showSoundPicker])
-
-  // Fermer avec Escape
+  // Échap : replie le son (le picker de remplacement se ferme d'abord).
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (showSoundPicker) {
-          setShowSoundPicker(false)
-        } else {
-          onClose()
-        }
-      }
+      if (e.key !== 'Escape') return
+      if (showSoundPicker) setShowSoundPicker(false)
+      else if (showSegPop) setShowSegPop(false)
+      else if (onCollapse) onCollapse()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [onClose, showSoundPicker])
+  }, [onCollapse, showSoundPicker, showSegPop])
 
+  // Réglages appliqués en direct à la timeline (120 ms après le dernier geste).
+  useEffect(() => {
+    latestRef.current = editedTrack
+    if (!liveReadyRef.current) { liveReadyRef.current = true; return undefined }
+    if (!onLiveChange) return undefined
+    const t = setTimeout(() => onLiveChange(editedTrack), 120)
+    return () => clearTimeout(t)
+  }, [editedTrack, onLiveChange])
+
+  // En repliant (ou en passant à un autre son) : une étape d'historique, si quelque chose a changé.
+  useEffect(() => () => {
+    if (deletedRef.current || !onCommit) return
+    if (JSON.stringify(latestRef.current) !== initialJsonRef.current) onCommit(latestRef.current)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handlePatch = useCallback((patch) => {
+    setEditedTrack(prev => ({ ...prev, ...patch }))
+  }, [])
   const handleChange = useCallback((field, value) => {
     setEditedTrack(prev => ({
       ...prev,
@@ -220,12 +210,14 @@ function SoundBlockPanel({
 
   const handleDelete = useCallback(() => {
     if (showDeleteConfirm) {
+      deletedRef.current = true
       onDelete(soundTrack.id)
-      onClose()
+      if (onCollapse) onCollapse()
+      else if (onClose) onClose()
     } else {
       setShowDeleteConfirm(true)
     }
-  }, [showDeleteConfirm, onDelete, soundTrack.id, onClose])
+  }, [showDeleteConfirm, onDelete, soundTrack.id, onClose, onCollapse])
 
   const handleCancelDelete = useCallback(() => {
     setShowDeleteConfirm(false)
@@ -296,97 +288,333 @@ function SoundBlockPanel({
 
   // (supprimé — volume maintenant horizontal)
 
+  const sectionTitle = { fontSize: '0.68rem', color: '#8e9198', letterSpacing: '0.06em', textTransform: 'uppercase', margin: '0 0 0.5rem' }
+  const fieldLabel = { fontSize: '0.75rem', color: '#8e9198' }
+  const chip = (on) => ({
+    minHeight: '32px', padding: '0 0.6rem', borderRadius: '7px', cursor: 'pointer',
+    border: `1px solid ${on ? color : '#34363c'}`, background: on ? `${color}22` : 'transparent',
+    color: on ? color : '#a9abb2', fontSize: '0.78rem', fontWeight: 600,
+    display: 'inline-flex', alignItems: 'center', gap: '0.3rem', fontFamily: 'inherit',
+  })
+  const startLabel = startSegmentIndex >= 0 ? startSegmentIndex + 1 : '–'
+  const endLabel = endSegmentIndex >= 0 ? endSegmentIndex + 1 : startLabel
+  const PAN_MODES = [
+    { value: 'static', icon: '⦿', title: 'Fixe' },
+    { value: 'sweep-lr', icon: '→', title: 'Gauche vers droite' },
+    { value: 'sweep-rl', icon: '←', title: 'Droite vers gauche' },
+    { value: 'oscillate-slow', icon: '↔', title: 'Va-et-vient lent' },
+    { value: 'oscillate-fast', icon: '⇆', title: 'Va-et-vient rapide' },
+    { value: 'converge', icon: '⇒|⇐', title: 'Vers le centre' },
+    { value: 'diverge', icon: '⇐|⇒', title: 'Vers les côtés' },
+  ]
+  const fadeRow = (field, icon, label) => (
+    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+      <span style={{ display: 'flex', justifyContent: 'space-between', ...fieldLabel }}>
+        <span>{icon} {label}</span>
+        <span style={{ color: '#ececef', fontVariantNumeric: 'tabular-nums' }}>{editedTrack[field] || 0} ms</span>
+      </span>
+      <input type="range" min="0" max="7000" step="100" value={editedTrack[field] || 0}
+        onChange={(e) => handleChange(field, parseInt(e.target.value))} style={{ width: '100%', accentColor: color }} />
+    </label>
+  )
+
   return (
-    <div 
-      ref={panelRef}
-      style={{
-        position: 'fixed',
-        top: '50%',
-        left: '50%',
-        transform: 'translate(-50%, -50%)',
-        backgroundColor: 'rgba(20,20,20,0.97)',
-        borderRadius: '12px',
-        padding: '1rem',
-        minWidth: '280px',
-        maxWidth: '340px',
-        maxHeight: '92vh',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        scrollbarWidth: 'thin',
-        scrollbarColor: `${color}40 transparent`,
-        boxShadow: '0 20px 60px rgba(0,0,0,0.5)',
-        border: `1px solid ${color}40`,
-        zIndex: 1001,
-        fontFamily: 'system-ui, -apple-system, sans-serif',
-        color: '#fff'
-      }}
-    >
-      {/* Header */}
-      <div style={{ 
-        display: 'flex', 
-        justifyContent: 'space-between', 
-        alignItems: 'center', 
-        marginBottom: '0.65rem',
-        paddingBottom: '0.5rem',
-        borderBottom: `1px solid ${color}30`
-      }}>
-        <h3
-          onClick={() => { setPickerInitialSearch(''); setShowSoundPicker(true) }}
-              title="Cliquer pour changer le son"
-          style={{
-            margin: 0,
-            fontSize: '1rem',
-            color: color,
-            fontWeight: '600',
-            cursor: 'pointer',
-            textDecoration: 'underline dotted',
-            textUnderlineOffset: '3px',
-          }}
-        >
-          {sound ? sound.label.substring(0, 30) : soundTrack.soundId}
-          <span style={{ fontSize: '0.7rem', marginLeft: '0.4rem', opacity: 0.6 }}>✎</span>
-        </h3>
-        <button
-          onClick={onClose}
-          style={{
-            background: 'none',
-            border: 'none',
-            fontSize: '1.25rem',
-            cursor: 'pointer',
-            color: '#666',
-            padding: '0.25rem',
-            lineHeight: 1,
-            transition: 'color 0.15s'
-          }}
-          onMouseEnter={(e) => e.target.style.color = '#fff'}
-          onMouseLeave={(e) => e.target.style.color = '#666'}
-        >
-          ✕
-        </button>
+    <div ref={panelRef} style={{ borderTop: '1px solid #2a2c31', color: '#ececef', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+      <div role="tablist" style={{ display: 'flex', gap: '4px', margin: '0.6rem 0.6rem 0', padding: '3px', borderRadius: '9px', background: '#101114' }}>
+        {[['set', 'Réglages'], ['find', isGhost ? 'Trouver le son' : 'Changer le son']].map(([key, label]) => (
+          <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)}
+            style={{ flex: 1, minHeight: '32px', border: 0, borderRadius: '7px', background: tab === key ? '#2a2c32' : 'transparent', color: tab === key ? '#fff' : '#9a9ca3', fontWeight: 600, fontSize: '0.8rem', cursor: 'pointer', fontFamily: 'inherit' }}>
+            {label}
+          </button>
+        ))}
       </div>
 
-      {/* Info du son */}
-      {sound && (
-        <div style={{ 
-          marginBottom: '0.5rem', 
-          padding: '0.4rem 0.65rem',
-          backgroundColor: 'rgba(255,255,255,0.05)', 
-          borderRadius: '6px',
-          fontSize: '0.75rem',
-          color: '#aaa'
-        }}>
-          <div style={{ marginBottom: '0.25rem' }}>
-            {sound.categories?.length > 0 && (
-              <span style={{ color }}>{sound.categories.join(', ')}</span>
+      {tab === 'set' && (
+        <div style={{ padding: '0.8rem 0.6rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
+          <section>
+            <div style={sectionTitle}>Fichier</div>
+            {sound
+              ? <InlineWaveform sound={sound} trimStart={editedTrack.trimStart} trimEnd={editedTrack.trimEnd} gainDb={editedTrack.gainDb ?? 0} onChange={handlePatch} />
+              : <div style={{ fontSize: '0.78rem', color: '#e9997f' }}>Son introuvable dans la bibliothèque.</div>}
+          </section>
+
+          <section style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            <div style={{ ...sectionTitle, margin: 0 }}>Bloc</div>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <span style={{ ...fieldLabel, width: '3.4rem' }}>Volume</span>
+              <input type="range" min="0" max="1" step="0.05" value={editedTrack.volume || 0.5}
+                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                onMouseUp={clearVolumeDragBase} onTouchEnd={clearVolumeDragBase} onBlur={clearVolumeDragBase} onKeyUp={clearVolumeDragBase}
+                style={{ flex: 1, accentColor: color }} />
+              <span style={{ width: '2.6rem', textAlign: 'right', fontSize: '0.78rem', color, fontVariantNumeric: 'tabular-nums' }}>{Math.round((editedTrack.volume || 0) * 100)} %</span>
+            </label>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' }}>
+              {fadeRow('fadeIn', '◢', 'Entrée')}
+              {fadeRow('fadeOut', '◣', 'Sortie')}
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
+              <button type="button" onClick={() => setShowSegPop(true)} title="Segments couverts par le bloc"
+                style={{ ...chip(false), color: '#ececef', background: '#101114', fontVariantNumeric: 'tabular-nums' }}>
+                §{startLabel} → §{endLabel}
+              </button>
+              <button type="button" aria-pressed={!!editedTrack.loop} title="Boucle" style={chip(editedTrack.loop)}
+                onClick={() => {
+                  const newLoop = !editedTrack.loop
+                  handleChange('loop', newLoop)
+                  if (newLoop && editedTrack.loopCrossfade == null) handleChange('loopCrossfade', 'medium')
+                }}>⟳ Boucle</button>
+              <button type="button" aria-pressed={!!editedTrack.muted} title={editedTrack.muted ? 'Rétablir le son' : 'Couper le son'}
+                style={chip(editedTrack.muted)} onClick={() => handleChange('muted', !editedTrack.muted)}>
+                {editedTrack.muted ? '🔇 Muet' : '🔈 Son'}
+              </button>
+              <label title="Délai avant le départ du son" style={{ ...chip(editedTrack.delay > 0), cursor: 'default' }}>
+                ⏱
+                <input type="number" min="0" step="100" value={editedTrack.delay || 0} aria-label="Délai en millisecondes"
+                  onChange={(e) => handleChange('delay', Math.max(0, parseInt(e.target.value) || 0))}
+                  style={{ width: '3.6rem', padding: '0.15rem 0.3rem', borderRadius: '5px', border: '1px solid #34363c', background: '#101114', color: '#ececef', fontSize: '0.75rem', textAlign: 'right' }} />
+                ms
+              </label>
+            </div>
+            {editedTrack.loop && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <span style={{ ...fieldLabel, width: '3.4rem' }}>Raccord</span>
+                {[{ value: 'none', label: 'Sec' }, { value: 'medium', label: 'Fondu' }, { value: 'long', label: 'Long' }].map((opt) => (
+                  <button key={opt.value} type="button" onClick={() => handleChange('loopCrossfade', opt.value)}
+                    style={{ ...chip((editedTrack.loopCrossfade ?? 'medium') === opt.value), flex: 1, justifyContent: 'center', minHeight: '28px' }}>
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             )}
-            {sound.duration > 0 ? ` • ${sound.duration}s` : ' • Durée inconnue'}
-            {sound.loop && ' • 🔁'}
-          </div>
-          {sound.tags?.length > 0 && (
-            <div style={{ color: '#888' }}>{sound.tags.slice(0, 5).join(', ')}</div>
+          </section>
+
+          <section>
+            <div style={sectionTitle}>Espace</div>
+          {/* Scène stéréo interactive */}
+          {(() => {
+            const panValue = editedTrack.pan ?? 0
+            const isPanStatic = (editedTrack.panMode ?? 'static') === 'static'
+            // Position du point : 0% = gauche, 50% = centre, 100% = droite
+            const dotPercent = ((panValue + 1) / 2) * 100
+
+            return (
+              <div style={{ marginBottom: '0.6rem' }}>
+                {/* Barre stéréo — cliquable et draggable */}
+                <div
+                  style={{
+                    position: 'relative',
+                    height: '28px',
+                    borderRadius: '6px',
+                    background: 'rgba(255,255,255,0.06)',
+                    border: `1px solid ${color}30`,
+                    cursor: isPanStatic ? 'ew-resize' : 'default',
+                    userSelect: 'none',
+                    overflow: 'visible',
+                  }}
+                  onMouseDown={isPanStatic ? (e) => {
+                    const rect = e.currentTarget.getBoundingClientRect()
+                    const onMove = (ev) => {
+                      const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width))
+                      const newPan = parseFloat((x * 2 - 1).toFixed(2))
+                      handleChange('pan', newPan)
+                    }
+                    const onUp = () => {
+                      window.removeEventListener('mousemove', onMove)
+                      window.removeEventListener('mouseup', onUp)
+                    }
+                    onMove(e)
+                    window.addEventListener('mousemove', onMove)
+                    window.addEventListener('mouseup', onUp)
+                  } : undefined}
+                >
+                  {/* Label L / R */}
+                  <span style={{ position: 'absolute', left: '6px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: '#555', fontWeight: 700, letterSpacing: '0.05em' }}>L</span>
+                  <span style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: '#555', fontWeight: 700, letterSpacing: '0.05em' }}>R</span>
+
+                  {/* Ligne centrale */}
+                  <div style={{
+                    position: 'absolute',
+                    left: '50%',
+                    top: '20%',
+                    width: '1px',
+                    height: '60%',
+                    background: `${color}25`,
+                    transform: 'translateX(-50%)',
+                  }} />
+
+                  {/* Point de position — visible seulement en mode static */}
+                  {isPanStatic && (
+                    <div style={{
+                      position: 'absolute',
+                      left: `${dotPercent}%`,
+                      top: '50%',
+                      transform: 'translate(-50%, -50%)',
+                      width: '14px',
+                      height: '14px',
+                      borderRadius: '50%',
+                      background: color,
+                      boxShadow: `0 0 8px ${color}80`,
+                      transition: 'left 0.05s',
+                      pointerEvents: 'none',
+                    }} />
+                  )}
+
+                  {/* Indicateur de preset animé (icône flèche) */}
+                  {!isPanStatic && (
+                    <div style={{
+                      position: 'absolute',
+                      inset: 0,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: '0.65rem',
+                      color: color,
+                      opacity: 0.8,
+                      letterSpacing: '0.04em',
+                    }}>
+                      {editedTrack.panMode === 'sweep-lr'       && '← · · ·→'}
+                      {editedTrack.panMode === 'sweep-rl'       && '←· · · →'}
+                      {editedTrack.panMode === 'oscillate-slow' && '↔  lent'}
+                      {editedTrack.panMode === 'oscillate-fast' && '↔ rapide'}
+                      {editedTrack.panMode === 'converge'       && '→ · | · ←'}
+                      {editedTrack.panMode === 'diverge'        && '← · | · →'}
+                    </div>
+                  )}
+                </div>
+
+                {/* Valeur pan en mode static */}
+                {isPanStatic && (
+                  <div style={{ textAlign: 'center', marginTop: '0.25rem', fontSize: '0.68rem', color: panValue === 0 ? '#555' : color }}>
+                    {panValue === 0 ? 'Centre' : panValue > 0 ? `+${panValue.toFixed(2)} Droite` : `${panValue.toFixed(2)} Gauche`}
+                  </div>
+                )}
+              </div>
+            )
+          })()}
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: '4px' }}>
+              {PAN_MODES.map((opt) => (
+                <button key={opt.value} type="button" title={opt.title} aria-label={opt.title}
+                  aria-pressed={(editedTrack.panMode ?? 'static') === opt.value}
+                  onClick={() => handleChange('panMode', opt.value)}
+                  style={{ ...chip((editedTrack.panMode ?? 'static') === opt.value), padding: 0, justifyContent: 'center', fontSize: '0.75rem' }}>
+                  {opt.icon}
+                </button>
+              ))}
+            </div>
+          {/* Vitesse d'oscillation — visible UNIQUEMENT pour les modes oscillate,
+              pour ne pas encombrer le panel avec un réglage sans effet ailleurs. */}
+          {(editedTrack.panMode === 'oscillate-slow' || editedTrack.panMode === 'oscillate-fast') && (
+            <div style={{ marginTop: '0.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                <label style={{ fontSize: '0.68rem', color: '#888' }}>Vitesse d'oscillation</label>
+                <span style={{ fontSize: '0.68rem', color }}>
+                  {((editedTrack.panSpeedMs ?? (editedTrack.panMode === 'oscillate-fast' ? 1500 : 6000)) / 1000).toFixed(1)}s / cycle
+                </span>
+              </div>
+              <input
+                type="range"
+                min="300"
+                max="12000"
+                step="100"
+                value={editedTrack.panSpeedMs ?? (editedTrack.panMode === 'oscillate-fast' ? 1500 : 6000)}
+                onChange={(e) => handleChange('panSpeedMs', parseInt(e.target.value))}
+                style={{ width: '100%', accentColor: color }}
+              />
+            </div>
           )}
+          </section>
+
+          <section>
+        {/* Couleur du bloc */}
+        <div>
+          <label style={{ fontSize: '0.75rem', color: '#888', display: 'block', marginBottom: '0.5rem' }}>Couleur</label>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {/* Auto (par volume) */}
+            <div
+              onClick={() => setEditedTrack(prev => ({ ...prev, colorOverride: false }))}
+              title="Automatique (selon le volume)"
+              style={{
+                width: '24px',
+                height: '24px',
+                borderRadius: '50%',
+                background: 'conic-gradient(from 180deg, #95DEC9, #F7C87E, #F29191, #95DEC9)',
+                cursor: 'pointer',
+                flexShrink: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.55rem',
+                color: '#1a1a1a',
+                fontWeight: 700,
+                border: !editedTrack.colorOverride
+                  ? '2px solid #fff'
+                  : '2px solid transparent',
+                boxShadow: !editedTrack.colorOverride
+                  ? '0 0 0 1px #fff'
+                  : 'none',
+                transition: 'transform 0.1s ease, box-shadow 0.1s ease',
+              }}
+              onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
+              onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
+            >
+              A
+            </div>
+            {SOUND_BLOCK_COLORS.map((c) => (
+              <div
+                key={c}
+                onClick={() => setEditedTrack(prev => ({ ...prev, color: c, colorOverride: true }))}
+                title={c}
+                style={{
+                  width: '24px',
+                  height: '24px',
+                  borderRadius: '50%',
+                  backgroundColor: c,
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                  border: (editedTrack.colorOverride && editedTrack.color === c)
+                    ? '2px solid #fff'
+                    : '2px solid transparent',
+                  boxShadow: (editedTrack.colorOverride && editedTrack.color === c)
+                    ? `0 0 0 1px ${c}`
+                    : 'none',
+                  transition: 'transform 0.1s ease, box-shadow 0.1s ease',
+                }}
+                onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
+                onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
+              />
+            ))}
+          </div>
+        </div>
+          </section>
+
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {showDeleteConfirm ? (
+              <>
+                <button type="button" onClick={handleDelete} style={{ flex: 1, minHeight: '36px', borderRadius: '8px', border: 0, background: '#dc3545', color: '#fff', fontWeight: 700, cursor: 'pointer' }}>Supprimer le bloc</button>
+                <button type="button" onClick={handleCancelDelete} style={{ flex: 1, minHeight: '36px', borderRadius: '8px', border: '1px solid #34363c', background: 'transparent', color: '#ececef', cursor: 'pointer' }}>Garder</button>
+              </>
+            ) : (
+              <>
+                <button type="button" onClick={handlePreviewPlay} disabled={!sound?.url}
+                  title={sound?.url ? 'Écouter avec ces réglages' : 'Son indisponible en ligne'}
+                  style={{ flex: 1, minHeight: '36px', borderRadius: '8px', border: '1px solid #34363c', background: isPreviewPlaying ? `${color}25` : 'transparent', color: sound?.url ? '#ececef' : '#666', fontWeight: 600, fontSize: '0.8rem', cursor: sound?.url ? 'pointer' : 'not-allowed' }}>
+                  {isPreviewPlaying ? '❚❚ Arrêter' : '▶ Écouter avec ces réglages'}
+                </button>
+                <button type="button" onClick={handleDelete} aria-label="Supprimer le bloc" title="Supprimer le bloc"
+                  style={{ width: '40px', minHeight: '36px', borderRadius: '8px', border: '1px solid #4a2e2a', background: 'transparent', color: '#e9997f', cursor: 'pointer' }}>🗑</button>
+              </>
+            )}
+          </div>
         </div>
       )}
+
+      {tab === 'find' && (
+        <div style={{ padding: '0.8rem 0.6rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+          {hasOrchestrationFiche(editedTrack) && (
+            <OrchestrationFicheCard inline track={editedTrack}
+              onSearchLibrary={(query) => { setPickerInitialSearch(query); setShowSoundPicker(true) }} />
+          )}
       {/* Note d'orchestration Claude */}
       {soundTrack._orchestrationNote && (
         <div style={{
@@ -507,365 +735,27 @@ function SoundBlockPanel({
           )}
         </div>
       )}
-      {/* Contrôles */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-        
-        {/* VOLUME - Fader horizontal */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-            <label style={{ fontSize: '0.75rem', color: '#888' }}>Volume</label>
-            <span style={{ fontSize: '0.75rem', color: color }}>
-              {Math.round((editedTrack.volume || 0) * 100)}%
-            </span>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            value={editedTrack.volume || 0.5}
-            onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-            onMouseUp={clearVolumeDragBase}
-            onTouchEnd={clearVolumeDragBase}
-            onBlur={clearVolumeDragBase}
-            onKeyUp={clearVolumeDragBase}
-            style={{ width: '100%', accentColor: color }}
-          />
-        </div>
-
-        {/* Boutons Loop / Mute / Delay */}
-        <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', padding: '0.25rem 0' }}>
-          
-          {/* LOOP */}
-          <button
-            onClick={() => {
-              const newLoop = !editedTrack.loop
-              handleChange('loop', newLoop)
-              // Activer crossfade par défaut si on passe en loop
-              if (newLoop && editedTrack.loopCrossfade == null) {
-                handleChange('loopCrossfade', 'medium')
-              }
-            }}
-            style={{
-              background: 'none',
-              border: `1px solid ${color}${isAnimating ? '80' : '40'}`,
-              borderRadius: '8px',
-              padding: '0.5rem',
-              cursor: 'pointer',
-              opacity: editedTrack.loop ? 1 : 0.4,
-              color: color,
-              transition: 'all 0.2s',
-              animation: isAnimating ? 'spin 3s linear infinite' : 'none'
-            }}
-            title="Loop"
-          >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M17 1l4 4-4 4" />
-              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-              <path d="M7 23l-4-4 4-4" />
-              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-            </svg>
-          </button>
-
-          {/* MUTE */}
-          <button
-            onClick={() => handleChange('muted', !editedTrack.muted)}
-            style={{
-              background: 'none',
-              border: `1px solid ${color}${editedTrack.muted ? '80' : '40'}`,
-              borderRadius: '8px',
-              padding: '0.5rem',
-              cursor: 'pointer',
-              opacity: editedTrack.muted ? 1 : 0.4,
-              color: color,
-              transition: 'all 0.2s'
-            }}
-            title={editedTrack.muted ? 'Unmute' : 'Mute'}
-          >
-            {editedTrack.muted ? (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                <line x1="23" y1="9" x2="17" y2="15" />
-                <line x1="17" y1="9" x2="23" y2="15" />
-              </svg>
-            ) : (
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M11 5L6 9H2v6h4l5 4V5z" />
-                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-              </svg>
-            )}
-          </button>
-
-          {/* DELAY */}
-          <div style={{ position: 'relative' }}>
-            <button
-              onClick={() => setShowDelayInput(!showDelayInput)}
-              style={{
-                background: 'none',
-                border: `1px solid ${color}40`,
-                borderRadius: '8px',
-                padding: '0.5rem',
-                cursor: 'pointer',
-                opacity: editedTrack.delay > 0 ? 1 : 0.4,
-                color: color,
-                transition: 'all 0.2s'
-              }}
-              title="Delay"
-            >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10" />
-                <polyline points="12 6 12 12 16 14" />
-              </svg>
-            </button>
-            
-            {showDelayInput && (
-              <div style={{
-                position: 'absolute',
-                top: '100%',
-                left: '50%',
-                transform: 'translateX(-50%)',
-                marginTop: '0.5rem',
-                backgroundColor: 'rgba(30,30,30,0.98)',
-                border: `1px solid ${color}`,
-                borderRadius: '6px',
-                padding: '0.5rem',
-                zIndex: 10,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.25rem'
-              }}>
-                <input
-                  type="number"
-                  min="0"
-                  step="100"
-                  value={editedTrack.delay || 0}
-                  onChange={(e) => handleChange('delay', parseInt(e.target.value) || 0)}
-                  style={{
-                    width: '80px',
-                    padding: '0.25rem 0.5rem',
-                    backgroundColor: 'rgba(255,255,255,0.1)',
-                    border: `1px solid ${color}60`,
-                    borderRadius: '4px',
-                    color: '#fff',
-                    fontSize: '0.8rem',
-                    textAlign: 'center'
-                  }}
-                  autoFocus
-                />
-                <span style={{ fontSize: '0.7rem', color: '#888' }}>ms</span>
-              </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+            <button type="button" onClick={() => { setPickerInitialSearch(''); setShowSoundPicker(true) }}
+              style={{ ...chip(true), background: '#4f46e5', borderColor: '#4f46e5', color: '#fff' }}>🔍 Ouvrir la bibliothèque</button>
+            {!soundTrack._orchestrationSunoPrompt && (editedTrack._orchestrationBrief || editedTrack._orchestrationNote) && (
+              <button type="button" title="Copie la description et ouvre ElevenLabs" style={chip(false)}
+                onClick={() => {
+                  const text = editedTrack._orchestrationBrief || editedTrack._orchestrationNote
+                  try { navigator.clipboard.writeText(text) } catch { /* presse-papiers indisponible */ }
+                  window.open('https://elevenlabs.io/app/sound-effects', '_blank', 'noopener,noreferrer')
+                }}>✦ ElevenLabs ↗</button>
             )}
           </div>
         </div>
+      )}
 
-        {/* CROSSFADE LOOP — visible seulement si loop actif */}
-        {editedTrack.loop && (
-          <div>
-            <label style={{ fontSize: '0.75rem', color: '#888', display: 'block', marginBottom: '0.4rem' }}>
-              Crossfade loop
-            </label>
-            <div style={{ display: 'flex', gap: '6px' }}>
-              {[
-                { value: 'none',   label: 'Aucun',  ms: 0 },
-                { value: 'medium', label: 'Fondu',  ms: 600 },
-                { value: 'long',   label: 'Long',   ms: 1800 },
-              ].map(opt => (
-                <button
-                  key={opt.value}
-                  onClick={() => handleChange('loopCrossfade', opt.value)}
-                  style={{
-                    flex: 1,
-                    padding: '0.35rem 0',
-                    fontSize: '0.72rem',
-                    fontWeight: 500,
-                    borderRadius: '6px',
-                    border: `1px solid ${(editedTrack.loopCrossfade ?? 'medium') === opt.value ? color : '#333'}`,
-                    background: (editedTrack.loopCrossfade ?? 'medium') === opt.value ? `${color}22` : 'transparent',
-                    color: (editedTrack.loopCrossfade ?? 'medium') === opt.value ? color : '#666',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* ── SPATIALISATION ───────────────────────────────────────── */}
-        <div>
-          <label style={{ fontSize: '0.75rem', color: '#888', display: 'block', marginBottom: '0.6rem' }}>
-            Spatialisation
-          </label>
-
-          {/* Scène stéréo interactive */}
-          {(() => {
-            const panValue = editedTrack.pan ?? 0
-            const isPanStatic = (editedTrack.panMode ?? 'static') === 'static'
-            // Position du point : 0% = gauche, 50% = centre, 100% = droite
-            const dotPercent = ((panValue + 1) / 2) * 100
-
-            return (
-              <div style={{ marginBottom: '0.6rem' }}>
-                {/* Barre stéréo — cliquable et draggable */}
-                <div
-                  style={{
-                    position: 'relative',
-                    height: '28px',
-                    borderRadius: '6px',
-                    background: 'rgba(255,255,255,0.06)',
-                    border: `1px solid ${color}30`,
-                    cursor: isPanStatic ? 'ew-resize' : 'default',
-                    userSelect: 'none',
-                    overflow: 'visible',
-                  }}
-                  onMouseDown={isPanStatic ? (e) => {
-                    const rect = e.currentTarget.getBoundingClientRect()
-                    const onMove = (ev) => {
-                      const x = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width))
-                      const newPan = parseFloat((x * 2 - 1).toFixed(2))
-                      handleChange('pan', newPan)
-                    }
-                    const onUp = () => {
-                      window.removeEventListener('mousemove', onMove)
-                      window.removeEventListener('mouseup', onUp)
-                    }
-                    onMove(e)
-                    window.addEventListener('mousemove', onMove)
-                    window.addEventListener('mouseup', onUp)
-                  } : undefined}
-                >
-                  {/* Label L / R */}
-                  <span style={{ position: 'absolute', left: '6px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: '#555', fontWeight: 700, letterSpacing: '0.05em' }}>L</span>
-                  <span style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', fontSize: '0.6rem', color: '#555', fontWeight: 700, letterSpacing: '0.05em' }}>R</span>
-
-                  {/* Ligne centrale */}
-                  <div style={{
-                    position: 'absolute',
-                    left: '50%',
-                    top: '20%',
-                    width: '1px',
-                    height: '60%',
-                    background: `${color}25`,
-                    transform: 'translateX(-50%)',
-                  }} />
-
-                  {/* Point de position — visible seulement en mode static */}
-                  {isPanStatic && (
-                    <div style={{
-                      position: 'absolute',
-                      left: `${dotPercent}%`,
-                      top: '50%',
-                      transform: 'translate(-50%, -50%)',
-                      width: '14px',
-                      height: '14px',
-                      borderRadius: '50%',
-                      background: color,
-                      boxShadow: `0 0 8px ${color}80`,
-                      transition: 'left 0.05s',
-                      pointerEvents: 'none',
-                    }} />
-                  )}
-
-                  {/* Indicateur de preset animé (icône flèche) */}
-                  {!isPanStatic && (
-                    <div style={{
-                      position: 'absolute',
-                      inset: 0,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '0.65rem',
-                      color: color,
-                      opacity: 0.8,
-                      letterSpacing: '0.04em',
-                    }}>
-                      {editedTrack.panMode === 'sweep-lr'       && '← · · ·→'}
-                      {editedTrack.panMode === 'sweep-rl'       && '←· · · →'}
-                      {editedTrack.panMode === 'oscillate-slow' && '↔  lent'}
-                      {editedTrack.panMode === 'oscillate-fast' && '↔ rapide'}
-                      {editedTrack.panMode === 'converge'       && '→ · | · ←'}
-                      {editedTrack.panMode === 'diverge'        && '← · | · →'}
-                    </div>
-                  )}
-                </div>
-
-                {/* Valeur pan en mode static */}
-                {isPanStatic && (
-                  <div style={{ textAlign: 'center', marginTop: '0.25rem', fontSize: '0.68rem', color: panValue === 0 ? '#555' : color }}>
-                    {panValue === 0 ? 'Centre' : panValue > 0 ? `+${panValue.toFixed(2)} Droite` : `${panValue.toFixed(2)} Gauche`}
-                  </div>
-                )}
-              </div>
-            )
-          })()}
-
-          {/* Sélecteur de mode */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
-            {[
-              { value: 'static',          label: '⦿ Fixe' },
-              { value: 'sweep-lr',        label: 'G→D' },
-              { value: 'sweep-rl',        label: 'D→G' },
-              { value: 'oscillate-slow',  label: '↔ Lent' },
-              { value: 'oscillate-fast',  label: '↔ Vite' },
-              { value: 'converge',        label: '⇒|⇐' },
-              { value: 'diverge',         label: '⇐|⇒' },
-            ].map(opt => {
-              const isActive = (editedTrack.panMode ?? 'static') === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  onClick={() => handleChange('panMode', opt.value)}
-                  style={{
-                    padding: '0.25rem 0.5rem',
-                    fontSize: '0.68rem',
-                    fontWeight: 500,
-                    borderRadius: '5px',
-                    border: `1px solid ${isActive ? color : '#333'}`,
-                    background: isActive ? `${color}22` : 'transparent',
-                    color: isActive ? color : '#555',
-                    cursor: 'pointer',
-                    transition: 'all 0.12s',
-                    letterSpacing: '0.02em',
-                  }}
-                >
-                  {opt.label}
-                </button>
-              )
-            })}
-          </div>
-          {/* Vitesse d'oscillation — visible UNIQUEMENT pour les modes oscillate,
-              pour ne pas encombrer le panel avec un réglage sans effet ailleurs. */}
-          {(editedTrack.panMode === 'oscillate-slow' || editedTrack.panMode === 'oscillate-fast') && (
-            <div style={{ marginTop: '0.5rem' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
-                <label style={{ fontSize: '0.68rem', color: '#888' }}>Vitesse d'oscillation</label>
-                <span style={{ fontSize: '0.68rem', color }}>
-                  {((editedTrack.panSpeedMs ?? (editedTrack.panMode === 'oscillate-fast' ? 1500 : 6000)) / 1000).toFixed(1)}s / cycle
-                </span>
-              </div>
-              <input
-                type="range"
-                min="300"
-                max="12000"
-                step="100"
-                value={editedTrack.panSpeedMs ?? (editedTrack.panMode === 'oscillate-fast' ? 1500 : 6000)}
-                onChange={(e) => handleChange('panSpeedMs', parseInt(e.target.value))}
-                style={{ width: '100%', accentColor: color }}
-              />
-            </div>
-          )}
-          {/* Info discrète : rappel que sweep/converge/diverge suivent le trim */}
-          {['sweep-lr', 'sweep-rl', 'converge', 'diverge'].includes(editedTrack.panMode) && (
-            <div style={{ marginTop: '0.4rem', fontSize: '0.65rem', color: '#666', fontStyle: 'italic' }}>
-              Se déroule sur la portion trimée du son (pas le fichier entier).
-            </div>
-          )}
-        </div>
-        {/* ─────────────────────────────────────────────────────────── */}
-
+      {showSegPop && (
+        <div role="dialog" aria-label="Segments du bloc"
+          style={{ position: 'fixed', inset: 0, zIndex: 1300, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) setShowSegPop(false) }}>
+          <div style={{ width: '280px', padding: '1rem', borderRadius: '12px', background: '#202126', border: '1px solid #3a3c42', display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+            <span style={{ fontWeight: 700 }}>Segments du bloc</span>
         {/* Segments début et fin sur la même ligne */}
         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-end' }}>
           {/* Segment de début */}
@@ -957,285 +847,10 @@ function SoundBlockPanel({
             />
           </div>
         </div>
-        <div style={{ fontSize: '0.65rem', color: '#666', marginTop: '0.25rem' }}>
-          Le son sera actif sur les segments {startSegmentIndex >= 0 ? startSegmentIndex + 1 : '-'} à {endSegmentIndex >= 0 ? endSegmentIndex + 1 : (startSegmentIndex >= 0 ? startSegmentIndex + 1 : '-')}
-        </div>
-
-        {/* Couleur du bloc */}
-        <div>
-          <label style={{ fontSize: '0.75rem', color: '#888', display: 'block', marginBottom: '0.5rem' }}>Couleur</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-            {/* Auto (par volume) */}
-            <div
-              onClick={() => setEditedTrack(prev => ({ ...prev, colorOverride: false }))}
-              title="Automatique (selon le volume)"
-              style={{
-                width: '24px',
-                height: '24px',
-                borderRadius: '50%',
-                background: 'conic-gradient(from 180deg, #95DEC9, #F7C87E, #F29191, #95DEC9)',
-                cursor: 'pointer',
-                flexShrink: 0,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: '0.55rem',
-                color: '#1a1a1a',
-                fontWeight: 700,
-                border: !editedTrack.colorOverride
-                  ? '2px solid #fff'
-                  : '2px solid transparent',
-                boxShadow: !editedTrack.colorOverride
-                  ? '0 0 0 1px #fff'
-                  : 'none',
-                transition: 'transform 0.1s ease, box-shadow 0.1s ease',
-              }}
-              onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
-              onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
-            >
-              A
-            </div>
-            {SOUND_BLOCK_COLORS.map((c) => (
-              <div
-                key={c}
-                onClick={() => setEditedTrack(prev => ({ ...prev, color: c, colorOverride: true }))}
-                title={c}
-                style={{
-                  width: '24px',
-                  height: '24px',
-                  borderRadius: '50%',
-                  backgroundColor: c,
-                  cursor: 'pointer',
-                  flexShrink: 0,
-                  border: (editedTrack.colorOverride && editedTrack.color === c)
-                    ? '2px solid #fff'
-                    : '2px solid transparent',
-                  boxShadow: (editedTrack.colorOverride && editedTrack.color === c)
-                    ? `0 0 0 1px ${c}`
-                    : 'none',
-                  transition: 'transform 0.1s ease, box-shadow 0.1s ease',
-                }}
-                onMouseEnter={e => e.currentTarget.style.transform = 'scale(1.2)'}
-                onMouseLeave={e => e.currentTarget.style.transform = 'scale(1)'}
-              />
-            ))}
+            <button type="button" onClick={() => setShowSegPop(false)}
+              style={{ minHeight: '36px', borderRadius: '8px', border: 0, background: '#f0b860', color: '#2b1d05', fontWeight: 700, cursor: 'pointer' }}>OK</button>
           </div>
         </div>
-
-          {/* Trim */}
-                  {sound && (
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
-                        <label style={{ fontSize: '0.75rem', color: '#888' }}>Points de trim</label>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          {(editedTrack.trimStart > 0 || (editedTrack.trimEnd && editedTrack.trimEnd < sound.duration * 1000)) && (
-                            <span style={{ fontSize: '0.7rem', color: color }}>
-                              {((editedTrack.trimStart || 0) / 1000).toFixed(2)}s → {((editedTrack.trimEnd || sound.duration * 1000) / 1000).toFixed(2)}s
-                            </span>
-                          )}
-                          {!!editedTrack.gainDb && (
-                            <span style={{
-                              fontSize: '0.68rem', fontWeight: 600,
-                              color: editedTrack.gainDb > 0 ? '#f59e0b' : '#5a7af0',
-                              padding: '0.1rem 0.4rem', borderRadius: '4px',
-                              backgroundColor: editedTrack.gainDb > 0 ? 'rgba(245,158,11,0.12)' : 'rgba(90,122,240,0.12)',
-                            }}>
-                              {editedTrack.gainDb > 0 ? '+' : ''}{editedTrack.gainDb.toFixed(1)}dB
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <button
-                        onClick={() => setShowTrimmer(true)}
-                        style={{
-                          width: '100%',
-                          padding: '0.45rem',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: `1px solid ${color}40`,
-                          borderRadius: '7px',
-                          color: '#ccc',
-                          fontSize: '0.8rem',
-                          cursor: 'pointer',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem',
-                        }}
-                      >
-                        <span>〰</span>
-                        <span>{(editedTrack.trimStart > 0 || editedTrack.trimEnd) ? 'Modifier le trim' : 'Définir les points d\'entrée / sortie'}</span>
-                      </button>
-                    </div>
-                  )}
-        {/* Fade In */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-            <label style={{ fontSize: '0.75rem', color: '#888' }}>Fade In</label>
-            <span style={{ fontSize: '0.75rem', color: color }}>{editedTrack.fadeIn || 0}ms</span>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="7000"
-            step="100"
-            value={editedTrack.fadeIn || 0}
-            onChange={(e) => handleChange('fadeIn', parseInt(e.target.value))}
-            style={{ width: '100%', accentColor: color }}
-          />
-        </div>
-
-        {/* Fade Out */}
-        <div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
-            <label style={{ fontSize: '0.75rem', color: '#888' }}>Fade Out</label>
-            <span style={{ fontSize: '0.75rem', color: color }}>{editedTrack.fadeOut || 0}ms</span>
-          </div>
-          <input
-            type="range"
-            min="0"
-            max="7000"
-            step="100"
-            value={editedTrack.fadeOut || 0}
-            onChange={(e) => handleChange('fadeOut', parseInt(e.target.value))}
-            style={{ width: '100%', accentColor: color }}
-          />
-        </div>
-      </div>
-
-      {/* Actions */}
-      <div style={{ 
-        display: 'flex', 
-        gap: '0.5rem', 
-        marginTop: '0.75rem',
-        paddingTop: '0.5rem',
-        borderTop: `1px solid ${color}30`
-      }}>
-        {showDeleteConfirm ? (
-          <>
-            <button
-              onClick={handleDelete}
-              style={{
-                flex: 1,
-                padding: '0.5rem',
-                backgroundColor: '#dc3545',
-                color: '#fff',
-                border: 'none',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: 'bold'
-              }}
-            >
-              Oui, supprimer
-            </button>
-            <button
-              onClick={handleCancelDelete}
-              style={{
-                flex: 1,
-                padding: '0.5rem',
-                backgroundColor: 'rgba(255,255,255,0.1)',
-                color: '#fff',
-                border: `1px solid ${color}60`,
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '0.85rem'
-              }}
-            >
-              Non
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              onClick={handleClose}
-              style={{
-                flex: 1,
-                padding: '0.5rem',
-                backgroundColor: 'rgba(255,255,255,0.1)',
-                color: '#fff',
-                border: `1px solid ${color}60`,
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                fontWeight: '500'
-              }}
-            >
-              Fermer
-            </button>
-            <button
-              onClick={handlePreviewPlay}
-              disabled={!sound?.url}
-              title={sound?.url ? (isPreviewPlaying ? 'Arrêter l\'aperçu' : 'Écouter avec les réglages actuels') : 'Son indisponible'}
-              style={{
-                padding: '0.5rem 0.75rem',
-                backgroundColor: isPreviewPlaying ? `${color}25` : 'transparent',
-                color: sound?.url ? color : '#555',
-                border: `1px solid ${sound?.url ? color : '#444'}60`,
-                borderRadius: '6px',
-                cursor: sound?.url ? 'pointer' : 'not-allowed',
-                fontSize: '0.85rem',
-                opacity: sound?.url ? 1 : 0.5,
-                transition: 'background-color 0.15s ease, transform 0.15s ease',
-                transform: isPreviewPlaying ? 'scale(1.04)' : 'scale(1)',
-              }}
-            >
-              {isPreviewPlaying ? '⏸' : '▶'}
-            </button>
-            <button
-              onClick={handleDelete}
-              style={{
-                padding: '0.5rem 0.75rem',
-                backgroundColor: 'transparent',
-                color: '#dc3545',
-                border: `1px solid #dc354560`,
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '0.85rem',
-                transition: 'all 0.15s'
-              }}
-              onMouseEnter={(e) => {
-                e.target.style.backgroundColor = '#dc354520'
-                e.target.style.borderColor = '#dc3545'
-              }}
-              onMouseLeave={(e) => {
-                e.target.style.backgroundColor = 'transparent'
-                e.target.style.borderColor = '#dc354560'
-              }}
-            >
-              🗑
-            </button>
-          </>
-        )}
-      </div>
-      {/* WaveformTrimmer */}
-            {showTrimmer && sound && (
-              <WaveformTrimmer
-                sound={sound}
-                initialStart={editedTrack.trimStart || 0}
-                initialEnd={editedTrack.trimEnd || sound.duration * 1000}
-                initialGainDb={editedTrack.gainDb || 0}
-                onConfirm={({ trimStart, trimEnd, gainDb }) => {
-                  handleChange('trimStart', trimStart)
-                  handleChange('trimEnd', trimEnd)
-                  handleChange('gainDb', gainDb)
-                  setShowTrimmer(false)
-                }}
-                onClose={() => setShowTrimmer(false)}
-              />
-            )}
-      {/* Animation CSS pour loop */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-      `}</style>
-
-      {/* Carte « Fiche de Claude » : rendue via portail, à côté du panneau */}
-      {hasOrchestrationFiche(editedTrack) && createPortal(
-        <OrchestrationFicheCard
-          track={editedTrack}
-          anchorRef={panelRef}
-          onSearchLibrary={(query) => { setPickerInitialSearch(query); setShowSoundPicker(true) }}
-        />,
-        document.body
       )}
 
       {/* Picker de remplacement de son — rendu via portail hors du panel */}

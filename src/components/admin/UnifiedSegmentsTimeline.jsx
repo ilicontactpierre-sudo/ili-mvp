@@ -1,7 +1,8 @@
 import { useState, useRef, useMemo, useCallback, useEffect, useLayoutEffect, memo } from 'react'
 import { createPortal } from 'react-dom'
 import SoundBlock from './SoundBlock'
-import SoundBlockPanel from './SoundBlockPanel'
+import SoundInspector from './SoundInspector'
+import { blockSpan } from '../../utils/segmentInspector'
 import SoundLibraryPicker from './SoundLibraryPicker'
 import { SEGMENT_HEIGHT, COLUMN_WIDTH, VFX_COLUMN_COUNT, VFX_COLUMN_WIDTH, VFX_TYPES, VFX_COLORS, createVfxTrack } from './constants'
 import { SFX_COLUMNS, musicColumnCount, displayColumn, placeAtDisplayColumn, zoneDisplayColumns, timelineLayout, VFX_ZONE_WIDTH, ROW_LEFT_BORDER } from '../../utils/musicZone.js'
@@ -1603,13 +1604,24 @@ function UnifiedSegmentsTimeline({
   masterVolume = 1.0,
   onMasterVolumeChange,
   splitViewOffset = 0,
+  inspectorTopOffset = 0,
+  onInspectorChange,
   timelineLeft = null,
 }) {
   const [selectedSoundIds, setSelectedSoundIds] = useState(new Set())
   const [editingSoundTrack, setEditingSoundTrack] = useState(null)
+  // Inspecteur de segment (étape 2a, 13/12/2026) : null = fermé ; sinon le segment montré
+  // et la sélection de segments au moment de l'ouverture (un nouveau clic sur un segment
+  // fait suivre l'inspecteur, voir inspectorFocus plus bas).
+  const [inspector, setInspector] = useState(null)
   const [showSoundPicker, setShowSoundPicker] = useState(false)
   // Sélection multiple de segments
   const [selectedSegmentIndices, setSelectedSegmentIndices] = useState(new Set())
+  // Segment montré par l'inspecteur : celui qu'on vient de cliquer s'il y en a un seul de
+  // sélectionné depuis l'ouverture, sinon celui choisi à l'ouverture.
+  const inspectorFocus = inspector === null ? null
+    : (selectedSegmentIndices !== inspector.selection && selectedSegmentIndices.size === 1
+      ? [...selectedSegmentIndices][0] : inspector.index)
   const selectionAnchorRef = useRef(null) // dernière ancre pour Shift+clic
   const selectedSegmentIndicesRef = useRef(new Set())
   // Synchroniser la ref avec le state à chaque render
@@ -2285,6 +2297,11 @@ const handleTextSelection = useCallback(() => {
 
   const handleDoubleClickSound = (soundTrack) => {
     setEditingSoundTrack(soundTrack)
+    // L'inspecteur montre le segment choisi s'il est dans le bloc, sinon le début du bloc.
+    const span = blockSpan(buildSegmentIndex(segments), segments, soundTrack)
+    const current = inspectorFocus
+    const index = span && current !== null && current >= span.from && current <= span.to ? current : (span ? span.from : 0)
+    setInspector({ index, selection: selectedSegmentIndices })
   }
 
   const handleColumnChange = useCallback((soundId, newColumn) => {
@@ -2321,27 +2338,6 @@ const handleTextSelection = useCallback(() => {
     })
     onSoundTracksChange(updatedTracks)
     if (onSaveToHistory) onSaveToHistory()
-  }, [soundTracks, onSoundTracksChange, onSaveToHistory])
-
-  const handleSaveSoundTrack = useCallback((updatedTrack) => {
-    // Synchroniser le PA ancre avec le volume final du panel
-    let finalTrack = updatedTrack
-    if (updatedTrack.automationPoints?.length > 0) {
-      const anchorIdx = updatedTrack.automationPoints.findIndex(
-        pt => pt.segmentId === updatedTrack.startSegmentId && pt._isAnchor
-      )
-      if (anchorIdx !== -1) {
-        const newPoints = [...updatedTrack.automationPoints]
-        newPoints[anchorIdx] = { ...newPoints[anchorIdx], volume: updatedTrack.volume ?? 0.5 }
-        finalTrack = { ...updatedTrack, automationPoints: newPoints }
-      }
-    }
-    const updatedTracks = soundTracks.map(track =>
-      track.id === finalTrack.id ? finalTrack : track
-    )
-    onSoundTracksChange(updatedTracks)
-    if (onSaveToHistory) onSaveToHistory()
-    setEditingSoundTrack(null)
   }, [soundTracks, onSoundTracksChange, onSaveToHistory])
 
   const handleUpdateSoundTrack = useCallback((soundId, updates) => {
@@ -2562,20 +2558,47 @@ const handleTextSelection = useCallback(() => {
     setShowSoundPicker({ segmentIndex, segmentId, column: freeColumn })
   }, [segments, soundTracks])
 
-  const selectedSoundTrack = editingSoundTrack
-  const selectedSound = selectedSoundTrack ? (
-  soundLibrary.find(s => s.id === selectedSoundTrack.soundId) ||
-  soundLibrary.find(s => 
-    s.filename?.replace(/\.mp3$/i, '') === selectedSoundTrack.soundId ||
-    s.originalFilename?.replace(/\.wav$/i, '') === selectedSoundTrack.soundId ||
-    s.id === selectedSoundTrack.soundId?.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_')
-  )
-) : null
+  // Le son d'un bloc dans la bibliothèque (mêmes correspondances qu'avant : id, nom de fichier, id normalisé).
+  const findSound = useCallback((track) => (
+    soundLibrary.find(s => s.id === track.soundId) ||
+    soundLibrary.find(s =>
+      s.filename?.replace(/\.mp3$/i, '') === track.soundId ||
+      s.originalFilename?.replace(/\.wav$/i, '') === track.soundId ||
+      s.id === track.soundId?.toLowerCase().replace(/[^a-z0-9_]/g, '_').replace(/_+/g, '_')
+    )
+  ), [soundLibrary])
 
-  const closePanel = () => {
+  const closeInspector = useCallback(() => {
     setEditingSoundTrack(null)
+    setInspector(null)
     setSelectedSoundIds(new Set())
-  }
+  }, [])
+
+  // Réglages du son ouvert : appliqués en direct, puis une étape d'historique en le repliant.
+  const handleLiveSoundTrack = useCallback((updatedTrack) => {
+    onSoundTracksChange(prev => prev.map(track => track.id === updatedTrack.id ? updatedTrack : track))
+  }, [onSoundTracksChange])
+  const handleCommitSoundTrack = useCallback((updatedTrack) => {
+    let finalTrack = updatedTrack
+    if (updatedTrack.automationPoints?.length > 0) {
+      const anchorIdx = updatedTrack.automationPoints.findIndex(
+        pt => pt.segmentId === updatedTrack.startSegmentId && pt._isAnchor
+      )
+      if (anchorIdx !== -1) {
+        const newPoints = [...updatedTrack.automationPoints]
+        newPoints[anchorIdx] = { ...newPoints[anchorIdx], volume: updatedTrack.volume ?? 0.5 }
+        finalTrack = { ...updatedTrack, automationPoints: newPoints }
+      }
+    }
+    onSoundTracksChange(prev => prev.map(track => track.id === finalTrack.id ? finalTrack : track))
+    if (onSaveToHistory) onSaveToHistory()
+  }, [onSoundTracksChange, onSaveToHistory])
+
+  // AdminPage réserve la place de l'inspecteur à droite tant qu'il est ouvert.
+  useEffect(() => {
+    if (onInspectorChange) onInspectorChange(inspectorFocus !== null)
+  }, [inspectorFocus !== null, onInspectorChange]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { if (onInspectorChange) onInspectorChange(false) }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Fluidité (16/11/2026) : ce que chaque ligne doit savoir est calculé UNE fois ici ──
   // (avant, chaque ligne relisait tous les blocs et cherchait chacun parmi tous les segments).
@@ -3358,42 +3381,31 @@ const handleTextSelection = useCallback(() => {
         )}
       </div>
 
-      {/* Panel d'édition au double-clic */}
-      {(editingSoundTrack || selectedSoundTrack) && (
-        <>
-          <div 
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(0,0,0,0.3)',
-              zIndex: 1000
-            }}
-            onClick={(e) => {
-              // Ne pas fermer si le picker de son est ouvert (il gère son propre overlay)
-              if (e.target.closest('[data-sound-picker]')) return
-              closePanel()
-            }}
-          />
-          <SoundBlockPanel
-            soundTrack={selectedSoundTrack}
-            sound={selectedSound}
-            segments={segments}
-            soundLibrary={soundLibrary}
-            adminPassword={adminPassword}
-            onSave={handleSaveSoundTrack}
-            onRealTimeUpdate={handleRealTimeUpdate}
-            onClose={closePanel}
-            onDelete={handleDeleteSoundTrack}
-            onSoundsImported={onSoundsImported}
-            onSoundReplace={(updatedTrack) => {
-              handleSaveSoundTrack(updatedTrack)
-              setEditingSoundTrack(updatedTrack)
-            }}
-          />
-        </>
+      {/* Inspecteur de segment (étape 2a) — remplace la fenêtre du double-clic */}
+      {inspectorFocus !== null && segments[inspectorFocus] && (
+        <SoundInspector
+          topOffset={inspectorTopOffset}
+          segments={segments}
+          soundTracks={soundTracks}
+          vfxTracks={vfxTracks}
+          soundLibrary={soundLibrary}
+          focusIndex={inspectorFocus}
+          openTrackId={editingSoundTrack?.id ?? null}
+          findSound={findSound}
+          adminPassword={adminPassword}
+          onOpenTrack={(track) => setEditingSoundTrack(track)}
+          onClose={closeInspector}
+          onPreviewFromSegment={onPreviewFromSegment}
+          onLiveChange={handleLiveSoundTrack}
+          onCommit={handleCommitSoundTrack}
+          onDelete={handleDeleteSoundTrack}
+          onRealTimeUpdate={handleRealTimeUpdate}
+          onSoundsImported={onSoundsImported}
+          onSoundReplace={(updatedTrack) => {
+            handleCommitSoundTrack(updatedTrack)
+            setEditingSoundTrack(updatedTrack)
+          }}
+        />
       )}
 
       {/* Sélecteur de sons */}

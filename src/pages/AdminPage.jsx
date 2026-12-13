@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom'
 import { segmentText } from '../utils/segmentAlgorithm'
 import { Howl } from 'howler'
 import UnifiedSegmentsTimeline from '../components/admin/UnifiedSegmentsTimeline'
+import { INSPECTOR_WIDTH } from '../components/admin/SoundInspector'
 import DraftManager from '../components/admin/DraftManager'
 import StoryLoader from '../components/admin/StoryLoader'
 import StoryPreviewModal from '../components/admin/StoryPreviewModal'
@@ -1782,6 +1783,8 @@ function AdminPage() {
   const refTimeline = useRef(null)
   const refOrchestration = useRef(null)
   const [stickyHeight, setStickyHeight] = useState(89)
+  // Inspecteur de segment ouvert (étape 2a) : on lui réserve la place à droite.
+  const [inspectorOpen, setInspectorOpen] = useState(false)
   const timelineContainerRef = useRef(null)
   const [timelineRect, setTimelineRect] = useState({ left: 0, right: 0 })
   useEffect(() => {
@@ -2309,6 +2312,7 @@ function AdminPage() {
         alignItems: 'center',
         padding: isMobile ? '0.75rem' : '2rem',
         paddingBottom: isMobile ? '3rem' : '4rem',
+        paddingRight: inspectorOpen && !isMobile ? `calc(${INSPECTOR_WIDTH}px + 1rem)` : (isMobile ? '0.75rem' : '2rem'),
         flex: 1,
       }}>
         <div style={{ 
@@ -2926,6 +2930,8 @@ function AdminPage() {
                           adminPassword={password}
                           onPreviewFromSegment={handlePreviewFromSegment}
                           splitViewOffset={isSplitView ? 400 : 0}
+                          inspectorTopOffset={stickyHeight}
+                          onInspectorChange={setInspectorOpen}
                           masterVolume={isSerial ? (parts[activePartIndex]?.masterVolume ?? 1.0) : storyMasterVolume}
                           onMasterVolumeChange={isSerial
                             ? (v) => setParts(prev => { const next = [...prev]; next[activePartIndex] = { ...next[activePartIndex], masterVolume: v }; return next })
