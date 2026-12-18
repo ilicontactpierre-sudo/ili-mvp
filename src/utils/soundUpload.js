@@ -61,18 +61,3 @@ export async function uploadSoundFile({ sound, file, adminPassword }) {
   }
   return { ...sound, url: publicUrl }
 }
-
-// Lit un son du disque par le serveur local (npm run dev). null si le disque n'est pas
-// joignable (admin en ligne, disque débranché) : il faut alors choisir le fichier à la main.
-export async function fetchLocalSoundFile(sound) {
-  if (!sound?.localPath) return null
-  try {
-    const res = await fetch(`/api/preview-sound?path=${encodeURIComponent(sound.localPath)}`)
-    if (!res.ok) return null
-    const blob = await res.blob()
-    const filename = sound.localPath.split('/').pop().split('\\').pop()
-    return new File([blob], filename, { type: blob.type || 'audio/wav' })
-  } catch {
-    return null
-  }
-}

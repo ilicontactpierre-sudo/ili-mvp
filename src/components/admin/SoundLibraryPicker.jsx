@@ -15,6 +15,7 @@ import { Howl } from 'howler'
 import SoundImporter from './SoundImporter'
 import { filterAndScoreSounds } from '../../utils/soundSearch'
 import { uploadSoundFile } from '../../utils/soundUpload'
+import { playableUrl, howlFormat, readSoundFile } from '../../utils/diskAccess'
 
 const FAMILIES = [
   { id: 'nature',     label: '🌿 Nature',      boom: ['NATURE','WATER','BIRDS','ANIMALS','CREATURE','CREATURES','VEGETATION','WEATHER','WIND','RAIN','ROCKS','EXTERIOR'] },
@@ -185,12 +186,16 @@ const filteredSounds = workerResults ?? familySounds
 const fileInputRef = useRef(null)
   const pendingUploadSound = useRef(null)
 
-  const handleUploadSound = (sound) => {
+  const handleUploadSound = async (sound) => {
     if (!adminPassword) {
       alert('Mot de passe admin requis pour uploader')
       return
     }
     pendingUploadSound.current = sound
+    // Étape 2c : si le disque est relié (ou le serveur local lancé), on envoie le fichier
+    // directement, sans passer par le Finder.
+    const direct = await readSoundFile(sound)
+    if (direct) { await handleFileSelected({ target: { files: [direct], value: '' } }); return }
     // Copier le nom du fichier dans le presse-papier pour faciliter la recherche
     if (sound.localPath) {
       const filename = sound.localPath.split('/').pop().split('\\').pop()
@@ -199,7 +204,7 @@ const fileInputRef = useRef(null)
     fileInputRef.current?.click()
   }
 
-const handleFileSelected = async (e) => {
+async function handleFileSelected(e) {
     const file = e.target.files?.[0]
     if (!file) return
     const sound = pendingUploadSound.current
@@ -258,7 +263,7 @@ const handleFileSelected = async (e) => {
     }
   }
 
-  const playSoundPreview = (sound, e) => {
+  const playSoundPreview = async (sound, e) => {
     e.stopPropagation()
 
     clearTimeout(timerRef.current)
@@ -266,19 +271,11 @@ const handleFileSelected = async (e) => {
 
     if (playingId === sound.id) { setPlayingId(null); return }
 
-    let src = null
-    let format = undefined
-    if (sound.url) {
-      src = sound.url
-    } else if (sound.localPath) {
-      src = `/api/preview-sound?path=${encodeURIComponent(sound.localPath)}`
-      // Déduire le format depuis l'extension du fichier original
-      const ext = sound.localPath.split('.').pop().toLowerCase()
-      format = ext === 'aif' ? ['aiff'] : [ext]
-    }
-
+    // En ligne d'abord ; sinon le disque relié (admin en ligne) ou le serveur local (étape 2c).
+    const src = await playableUrl(sound)
+    const format = sound.url ? undefined : howlFormat(sound)
     if (!src) {
-      console.warn('Son sans URL ni localPath :', sound.id)
+      alert('Ce son est sur le disque : relie le disque depuis l\u2019inspecteur (en haut du panneau).')
       return
     }
 

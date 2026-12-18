@@ -3,7 +3,8 @@
 // gain et normalisation, appliqués en direct au bloc.
 // Remplace la fenêtre « Modifier le trim » (WaveformTrimmer) dans le panneau.
 import { useEffect, useRef, useState, useCallback } from 'react'
-import { computePeaks, dbToLinear, normalizeGainDb, soundSource } from '../../utils/audioPeaks'
+import { computePeaks, dbToLinear, normalizeGainDb } from '../../utils/audioPeaks'
+import { readSoundFile, onDiskChange } from '../../utils/diskAccess'
 
 const H = 64
 const C_OUT = '#3a3c42'
@@ -24,16 +25,27 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
   const dragging = useRef(null)
   // Forme d'onde chargée, rattachée à sa source (un autre son = rien d'affiché tant qu'il charge).
   const [loaded, setLoaded] = useState(null) // { src, peaks, max, durationMs } | { src, error }
-  const src = soundSource(sound)
+  const [diskTick, setDiskTick] = useState(0)
+  useEffect(() => onDiskChange(() => setDiskTick((n) => n + 1)), [])
+  // Source : l'URL en ligne, sinon le fichier du disque (dossier relié ou serveur local).
+  const src = sound?.url || (sound?.localPath ? `disque:${sound.localPath}#${diskTick}` : null)
 
   useEffect(() => {
     if (!src) return undefined
     let cancelled = false
     ;(async () => {
       try {
-        const res = await fetch(src)
-        if (!res.ok) throw new Error(res.status === 403 ? 'Son du disque : disque non relié' : `Erreur ${res.status}`)
-        const buffer = await new AudioContext().decodeAudioData(await res.arrayBuffer())
+        let data
+        if (sound.url) {
+          const res = await fetch(sound.url)
+          if (!res.ok) throw new Error(`Erreur ${res.status}`)
+          data = await res.arrayBuffer()
+        } else {
+          const file = await readSoundFile(sound)
+          if (!file) throw new Error('Son du disque : relie le disque')
+          data = await file.arrayBuffer()
+        }
+        const buffer = await new AudioContext().decodeAudioData(data)
         if (cancelled) return
         const channels = []
         for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c))
@@ -44,7 +56,7 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
       }
     })()
     return () => { cancelled = true }
-  }, [src])
+  }, [src]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = loaded && loaded.src === src ? loaded : null
   const peaks = current?.peaks || null

@@ -7,8 +7,8 @@ import { Howl } from 'howler'
 import OrchestrationFicheCard from './OrchestrationFicheCard'
 import { getSearchIndex } from '../../utils/soundSearch'
 import { queriesForTrack, rankCandidates, creationPrompt, wantsLongSound, CREATION_LINKS } from '../../utils/soundRanking'
-import { soundSource } from '../../utils/audioPeaks'
-import { uploadSoundFile, fetchLocalSoundFile } from '../../utils/soundUpload'
+import { uploadSoundFile } from '../../utils/soundUpload'
+import { playableUrl, readSoundFile, howlFormat } from '../../utils/diskAccess'
 import { hasOrchestrationFiche, webSearchUrl } from '../../utils/ficheCard'
 
 const PLAY = 'M7 5l12 7-12 7z'
@@ -38,12 +38,12 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
   }, [])
   useEffect(() => stop, [stop])
 
-  const play = (s) => {
+  const play = async (s) => {
     if (playingId === s.id) { stop(); return }
     stop()
-    const src = soundSource(s)
-    if (!src) { setMessage('Ce son n\u2019est ni en ligne ni sur le disque relié.'); return }
-    const howl = new Howl({ src: [src], format: ['mp3', 'wav', 'aiff', 'flac', 'ogg'], html5: !s.url, onend: stop, onloaderror: () => { stop(); setMessage('Écoute impossible : disque non relié ?') } })
+    const src = await playableUrl(s)
+    if (!src) { setMessage('Son du disque : relie le disque (en haut du panneau).'); return }
+    const howl = new Howl({ src: [src], format: howlFormat(s), html5: !s.url, onend: stop, onloaderror: () => { stop(); setMessage('Écoute impossible.') } })
     howlRef.current = howl
     howl.play()
     setPlayingId(s.id)
@@ -56,9 +56,9 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
     setBusyId(s.id)
     setMessage('Envoi du son en ligne…')
     try {
-      const file = await fetchLocalSoundFile(s)
+      const file = await readSoundFile(s)
       if (!file) {
-        setMessage('Disque non joignable d\u2019ici : ouvre la bibliothèque complète pour choisir le fichier.')
+        setMessage('Son du disque : relie le disque (en haut du panneau), puis reprends-le.')
         return
       }
       const uploaded = await uploadSoundFile({ sound: s, file, adminPassword })
@@ -106,11 +106,8 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-        <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Recherche dans la bibliothèque" placeholder="Chercher un son…"
-          style={{ flex: 1, minWidth: 0, padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #34363c', background: '#101114', color: '#ececef', fontSize: '0.8rem', fontFamily: 'inherit' }} />
-        <a href={webSearchUrl(query)} target="_blank" rel="noopener noreferrer" title="Chercher sur YouTube" style={btn}>YouTube ↗</a>
-      </div>
+      <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Recherche dans la bibliothèque" placeholder="Chercher dans ta bibliothèque…"
+        style={{ width: '100%', boxSizing: 'border-box', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #34363c', background: '#101114', color: '#ececef', fontSize: '0.8rem', fontFamily: 'inherit' }} />
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
         {candidates.map((s) => (
@@ -132,18 +129,27 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
         {!candidates.length && <p style={{ margin: '0.2rem 0', fontSize: '0.78rem', color: '#8e9198' }}>{query.trim() ? 'Rien dans la bibliothèque pour ces mots.' : 'Tape une recherche.'}</p>}
         {message && <p role="status" style={{ margin: '0.2rem 0', fontSize: '0.75rem', color: '#f3cb86' }}>{message}</p>}
         <button type="button" onClick={() => onOpenLibrary(query)} style={{ ...btn, alignSelf: 'flex-start', marginTop: '0.2rem', border: 0, padding: 0, minHeight: '24px', color: '#a9abb2', textDecoration: 'underline' }}>
-          Bibliothèque complète et import d&apos;un fichier →
+          Toute la bibliothèque →
         </button>
       </div>
 
-      <div style={{ borderTop: '1px solid #2a2c31', paddingTop: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-          <span style={{ flex: 1, fontSize: '0.76rem', fontWeight: 700, color: music ? '#d9a9bf' : '#b7cff0' }}>{music ? '♪' : '✦'} Créer avec {link.label}</span>
-          <button type="button" onClick={copy} style={btn}>{copied ? 'Copié ✓' : 'Copier'}</button>
-          <a href={link.url} target="_blank" rel="noopener noreferrer" style={btn}>Ouvrir ↗</a>
+      {/* Ailleurs (étape 2c) : tout ce qui sort de la bibliothèque, au même endroit. */}
+      <section aria-label="Ailleurs" style={{ borderRadius: '10px', border: '1px solid #2e3035', background: '#15161a', padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        <div style={{ fontSize: '0.68rem', color: '#8e9198', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Ailleurs</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.35rem' }}>
+          <a href={webSearchUrl(query)} target="_blank" rel="noopener noreferrer" title="Chercher ces mots sur YouTube" style={{ ...btn, justifyContent: 'center' }}>▶ YouTube ↗</a>
+          <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={copy} title={`Copie le prompt et ouvre ${link.label}`}
+            style={{ ...btn, justifyContent: 'center', borderColor: music ? '#8a5a72' : '#4a6488', color: music ? '#d9a9bf' : '#b7cff0' }}>
+            {music ? '♪' : '✦'} {link.label} ↗
+          </a>
+          <button type="button" onClick={() => onOpenLibrary(query)} title="Envoyer un fichier de ton ordinateur" style={{ ...btn, justifyContent: 'center' }}>↑ Importer</button>
         </div>
-        <p style={{ margin: 0, padding: '0.45rem 0.6rem', borderRadius: '8px', background: '#101114', border: '1px solid #2e3035', fontSize: '0.75rem', color: '#d6d6da', lineHeight: 1.45 }}>{prompt}</p>
-      </div>
+        <div style={{ position: 'relative' }}>
+          <p style={{ margin: 0, padding: '0.45rem 4.2rem 0.45rem 0.6rem', borderRadius: '8px', background: '#101114', border: '1px solid #2e3035', fontSize: '0.75rem', color: '#d6d6da', lineHeight: 1.45 }}>{prompt}</p>
+          <button type="button" onClick={copy} style={{ ...btn, position: 'absolute', top: '0.3rem', right: '0.3rem', minHeight: '26px', background: '#18191c' }}>{copied ? 'Copié ✓' : 'Copier'}</button>
+        </div>
+        <span style={{ fontSize: '0.7rem', color: '#6e7179' }}>Prompt pour {link.label}, copié en l&apos;ouvrant. Le fichier créé : ↑ Importer.</span>
+      </section>
     </div>
   )
 }

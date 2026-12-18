@@ -8,7 +8,7 @@ import SoundBlockPanel from './SoundBlockPanel'
 import { VFX_TYPES, getVolumeColor } from './constants'
 import { buildSegmentIndex, buildSoundLookup } from '../../utils/timelineRows'
 import { soundsOnSegment, vfxOnSegment, soundSummary, isGhostTrack } from '../../utils/segmentInspector'
-import { soundSource } from '../../utils/audioPeaks'
+import { playableUrl, howlFormat, isDiskSupported, linkedFolderName, restoreDisk, linkDisk, onDiskChange } from '../../utils/diskAccess'
 
 export const INSPECTOR_WIDTH = 400
 
@@ -51,6 +51,19 @@ export default function SoundInspector({
   const vfx = useMemo(() => vfxOnSegment(segIndex, segments, vfxTracks, focusIndex), [segIndex, segments, vfxTracks, focusIndex])
   const segment = segments[focusIndex]
 
+  // Disque de la bibliothèque (étape 2c) : relié depuis l'admin en ligne, une fois par session.
+  const [disk, setDisk] = useState({ name: linkedFolderName(), state: linkedFolderName() ? 'linked' : 'unknown', error: null })
+  useEffect(() => {
+    const off = onDiskChange(() => setDisk({ name: linkedFolderName(), state: 'linked', error: null }))
+    restoreDisk().then((state) => setDisk((d) => (d.state === 'linked' ? d : { ...d, state })))
+    return off
+  }, [])
+  const relink = async (choose = false) => {
+    try { await linkDisk({ choose }) } catch (e) {
+      if (e?.name !== 'AbortError') setDisk((d) => ({ ...d, error: e.message }))
+    }
+  }
+
   // Échap ferme l'inspecteur quand aucun son n'est ouvert (sinon le son ouvert se replie).
   useEffect(() => {
     if (openTrackId) return undefined
@@ -67,13 +80,14 @@ export default function SoundInspector({
     setPlayingId(null)
   }, [])
   useEffect(() => stop, [stop])
-  const quickPlay = (track) => {
+  const quickPlay = async (track) => {
     if (playingId === track.id) { stop(); return }
     stop()
-    const src = soundSource(soundOf(track))
+    const sound = soundOf(track)
+    const src = await playableUrl(sound)
     if (!src) return
     const howl = new Howl({
-      src: [src], volume: Math.min(1, track.volume ?? 0.5),
+      src: [src], format: howlFormat(sound), html5: !sound?.url, volume: Math.min(1, track.volume ?? 0.5),
       sprite: track.trimEnd != null ? { sel: [track.trimStart || 0, track.trimEnd - (track.trimStart || 0)] } : undefined,
       onend: stop, onloaderror: stop,
     })
@@ -103,8 +117,8 @@ export default function SoundInspector({
               {ghost ? (track._orchestrationBrief || track._orchestrationKeyword || track._orchestrationSearch ? 'À trouver' : 'Son introuvable') : soundSummary(track, from, to)}
             </span>
           </button>
-          <button type="button" aria-label={`Écouter ${name}`} disabled={ghost || !soundSource(sound)} onClick={() => quickPlay(track)}
-            style={{ flex: 'none', width: '32px', height: '32px', borderRadius: '50%', border: '1px solid #34363c', background: playingId === track.id ? '#3a3020' : 'transparent', color: '#ececef', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: ghost || !soundSource(sound) ? 0.35 : 1 }}>
+          <button type="button" aria-label={`Écouter ${name}`} disabled={ghost || !(sound?.url || sound?.localPath)} onClick={() => quickPlay(track)}
+            style={{ flex: 'none', width: '32px', height: '32px', borderRadius: '50%', border: '1px solid #34363c', background: playingId === track.id ? '#3a3020' : 'transparent', color: '#ececef', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', opacity: ghost || !(sound?.url || sound?.localPath) ? 0.35 : 1 }}>
             <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={playingId === track.id ? PAUSE : PLAY} /></svg>
           </button>
           <button type="button" aria-label={open ? 'Replier' : 'Régler'} onClick={() => { stop(); onOpenTrack(open ? null : track) }}
@@ -154,6 +168,24 @@ export default function SoundInspector({
         <button type="button" aria-label="Fermer l'inspecteur" title="Fermer (Échap)" onClick={onClose}
           style={{ width: '32px', height: '32px', borderRadius: '8px', border: 0, background: 'transparent', color: '#8e9198', fontSize: '1rem', cursor: 'pointer' }}>✕</button>
       </div>
+      {isDiskSupported() && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '6px 16px', borderBottom: '1px solid #2a2c31', fontSize: '0.75rem' }}>
+          {disk.state === 'linked' ? (
+            <>
+              <span style={{ flex: 1, color: '#7fc79d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>● Disque relié · {disk.name}</span>
+              <button type="button" onClick={() => relink(true)} title="Choisir un autre dossier" style={{ border: 0, background: 'transparent', color: '#8e9198', fontSize: '0.72rem', textDecoration: 'underline', cursor: 'pointer' }}>changer</button>
+            </>
+          ) : (
+            <>
+              <span style={{ flex: 1, color: '#a9abb2' }}>{disk.error || 'Sons du disque : à relier une fois par session'}</span>
+              <button type="button" onClick={() => relink(false)}
+                style={{ minHeight: '28px', padding: '0 10px', borderRadius: '7px', border: 0, background: '#f0b860', color: '#2b1d05', fontWeight: 700, fontSize: '0.75rem', cursor: 'pointer' }}>
+                Relier le disque
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div style={{ flex: 1, overflowY: 'auto', paddingBottom: '16px' }}>
         {groupTitle('Sons')}
         {sounds.length ? sounds.map(row) : none}

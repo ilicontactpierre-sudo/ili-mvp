@@ -60,9 +60,10 @@ describe('inspecteur de segment (étape 2a)', () => {
   it('un son à trouver s\'ouvre sur « Trouver le son »', () => {
     const t = text(render({ openTrackId: 'tv' }))
     expect(t).toContain('Trouver le son')
-    expect(t).toContain('Bibliothèque complète')
-    expect(t).toContain('YouTube ↗')
-    expect(t).toContain('Créer avec ElevenLabs')
+    expect(t).toContain('Toute la bibliothèque')
+    // Ailleurs : YouTube, ElevenLabs et l'import, au même endroit
+    const ailleurs = t.slice(t.indexOf('Ailleurs'))
+    for (const w of ['YouTube ↗', 'ElevenLabs ↗', '↑ Importer', 'Copier']) expect(ailleurs).toContain(w)
   })
   it('la musique garde son prompt Suno', () => {
     const html = renderToString(createElement(SoundInspector, {
