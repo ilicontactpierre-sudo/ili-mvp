@@ -438,6 +438,19 @@ function buildSoundFields(sound) {
   return { label, labelNorm, labelWords, tags, tagsNorm, searchStr, searchStrN, description, boomCat, boomSub, catId, virtual, soundQKeywords }
 }
 
+// Un mot partiel ne compte qu'en début de mot (étape 2e) : « rain » trouve « raining »,
+// « rainstorm », mais plus « train » ni « drain ».
+const WORD_CHAR = /[\p{L}\p{N}]/u
+function startsWord(text, term) {
+  if (!text || !term) return false
+  let i = text.indexOf(term)
+  while (i !== -1) {
+    if (i === 0 || !WORD_CHAR.test(text[i - 1])) return true
+    i = text.indexOf(term, i + 1)
+  }
+  return false
+}
+
 function scoreSound(sound, termSets, isAmbienceSearch) {
   // Construire les champs de recherche du son
   const { label, labelNorm, labelWords, tags, tagsNorm, searchStr, searchStrN, description, boomCat, boomSub, catId, virtual, soundQKeywords } = buildSoundFields(sound)
@@ -454,31 +467,31 @@ function scoreSound(sound, termSets, isAmbienceSearch) {
       // Tags — champ le plus fiable (weight ×8 exact, ×6 partiel)
       if (tagsNorm.some(tag => tag === term))       termScore += 8
       else if (tags.some(tag => tag === term))      termScore += 7
-      else if (tagsNorm.some(tag => tag.includes(term))) termScore += 6
-      else if (tags.some(tag => tag.includes(term))) termScore += 5
+      else if (tagsNorm.some(tag => startsWord(tag, term))) termScore += 6
+      else if (tags.some(tag => startsWord(tag, term))) termScore += 5
       // Mots-clés SoundQ — poids le plus élevé, donnée curée fiable.
       if (soundQKeywords.some(k => k === term))     termScore += 10
-      else if (soundQKeywords.some(k => k.includes(term))) termScore += 7
+      else if (soundQKeywords.some(k => startsWord(k, term))) termScore += 7
       // Label — mot exact (×5), partiel (×4)
       if (labelWords.some(w => w === term))         termScore += 5
-      else if (labelNorm.includes(term))            termScore += 4
-      else if (label.includes(term))                termScore += 3
+      else if (startsWord(labelNorm, term))            termScore += 4
+      else if (startsWord(label, term))                termScore += 3
 
       // SearchString — synonymes riches (×3)
-      if (searchStrN.includes(term))                termScore += 3
-      else if (searchStr.includes(term))            termScore += 2
+      if (startsWord(searchStrN, term))                termScore += 3
+      else if (startsWord(searchStr, term))            termScore += 2
 
       // Description (×2)
-      if (description.includes(term))               termScore += 2
+      if (startsWord(description, term))               termScore += 2
 
       // BoomCategory/Subcategory (×2)
-      if (boomCat.includes(term) || boomSub.includes(term)) termScore += 2
+      if (startsWord(boomCat, term) || startsWord(boomSub, term)) termScore += 2
 
       // CatId exact (×3)
-      if (catId === term || catId.includes(term))   termScore += 3
+      if (catId === term || startsWord(catId, term))   termScore += 3
 
       // Champ virtuel (pour sons sans searchString) (×2)
-      if (virtual.includes(term))                   termScore += 2
+      if (startsWord(virtual, term))                   termScore += 2
     }
 
     // ── Correspondances EXPANDÉES / synonymes (poids réduit : ×0.5) ──────
@@ -487,17 +500,17 @@ function scoreSound(sound, termSets, isAmbienceSearch) {
         if (!term) continue
 
         if (tagsNorm.some(tag => tag === term))     termScore += 4
-        else if (tagsNorm.some(tag => tag.includes(term))) termScore += 3
+        else if (tagsNorm.some(tag => startsWord(tag, term))) termScore += 3
         if (soundQKeywords.some(k => k === term))   termScore += 5
-        else if (soundQKeywords.some(k => k.includes(term))) termScore += 3
+        else if (soundQKeywords.some(k => startsWord(k, term))) termScore += 3
         if (labelWords.some(w => w === term))       termScore += 3
-        else if (labelNorm.includes(term))          termScore += 2
+        else if (startsWord(labelNorm, term))          termScore += 2
 
-        if (searchStrN.includes(term))              termScore += 2
-        else if (searchStr.includes(term))          termScore += 1
+        if (startsWord(searchStrN, term))              termScore += 2
+        else if (startsWord(searchStr, term))          termScore += 1
 
-        if (boomCat.includes(term) || boomSub.includes(term)) termScore += 2
-        if (virtual.includes(term))                 termScore += 1
+        if (startsWord(boomCat, term) || startsWord(boomSub, term)) termScore += 2
+        if (startsWord(virtual, term))                 termScore += 1
       }
       // On marque que c'est une correspondance par synonyme (facteur de confiance réduit)
       if (termScore > 0) termScore = Math.round(termScore * 0.55)

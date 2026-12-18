@@ -747,6 +747,7 @@ function SoundBlockPanel({
           segmentId={editedTrack.startSegmentId}
           column={editedTrack.column}
           adminPassword={adminPassword}
+          replacing={sound?.label || editedTrack._orchestrationKeyword || 'son à trouver'}
           initialSearch={pickerInitialSearch || (sound ? sound.label : '')}          onAddSound={(soundData) => {
             const updated = { ...editedTrack, soundId: soundData.soundId }
             setEditedTrack(updated)

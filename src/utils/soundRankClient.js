@@ -1,7 +1,7 @@
 // Recherche rapide (étape 2d) : un seul worker pour tout l'admin, la bibliothèque envoyée
 // une fois (à nouveau seulement si elle change), les réponses mises en cache par recherche.
 // Sans Worker (tests), on classe directement.
-import { getSearchIndex } from './soundSearch.js'
+import { getSearchIndex, filterAndScoreIndexed } from './soundSearch.js'
 import { rankCandidates } from './soundRanking.js'
 
 let worker = null
@@ -63,4 +63,30 @@ export async function rankSounds(library, queries, options = {}) {
 export function warmUp(library) {
   const w = library?.length ? getWorker() : null
   if (w && sentLibrary !== library) { w.postMessage({ type: 'library', sounds: library }); sentLibrary = library }
+}
+
+// Bibliothèque complète (étape 2e) : tous les sons qui répondent à la recherche, du plus
+// pertinent au moins pertinent (null : recherche vide, toute la bibliothèque).
+const searchCache = new WeakMap()
+export async function searchSounds(library, query) {
+  const q = String(query || '').trim()
+  if (!library?.length) return []
+  if (q.split(/[\s,;]+/).filter((t) => t.length > 1).length === 0) return null
+  let c = searchCache.get(library)
+  if (!c) { c = new Map(); searchCache.set(library, c) }
+  let ids = c.get(q)
+  if (!ids) {
+    const w = getWorker()
+    if (w) {
+      if (sentLibrary !== library) { w.postMessage({ type: 'library', sounds: library }); sentLibrary = library }
+      const id = ++nextId
+      ids = await new Promise((resolve) => { pending.set(id, resolve); w.postMessage({ type: 'search', id, queries: [q] }) })
+    } else {
+      ids = filterAndScoreIndexed(getSearchIndex(library), q).map((s) => s.id)
+    }
+    if (c.size > 40) c.clear()
+    c.set(q, ids)
+  }
+  const m = lookup(library)
+  return ids.map((id) => m.get(id)).filter(Boolean)
 }

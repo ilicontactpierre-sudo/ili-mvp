@@ -31,8 +31,8 @@ export const wantsLongSound = (track) => Boolean(track?.loop)
   || ['bed', 'atmosphere'].includes(track?._orchestrationLayer)
   || track?._orchestrationDiegeticMode === 'sequence'
 
-const LANGUAGE = /\b(german|english|french|spanish|spoken|speech|talk(ing)?|voice|announcer)\b/
-const VOICE_WANTED = /voice|speech|talk|laugh|babble|crowd|cough|breath|sigh|yawn/
+export const LANGUAGE = /\b(german|english|french|spanish|spoken|speech|talk(ing)?|voice|announcer)\b/
+export const VOICE_WANTED = /voice|speech|talk|laugh|babble|crowd|cough|breath|sigh|yawn/
 
 // Candidats classés : fusion des recherches (la 1re pèse le plus), durée adaptée au rôle,
 // pas de langue parlée si on n'en cherche pas, une seule variante par famille de fichiers.
