@@ -141,13 +141,16 @@ function SoundBlockPanel({
   }, [onCollapse, showSoundPicker, showSegPop])
 
   // Réglages appliqués en direct à la timeline (120 ms après le dernier geste).
+  // Seul un vrai changement de réglage déclenche l'envoi : la fonction reçue change à chaque
+  // rendu de la timeline, et la suivre relançait l'envoi en boucle (corrigé à l'étape 2d).
+  const onLiveChangeRef = useRef(onLiveChange)
+  useEffect(() => { onLiveChangeRef.current = onLiveChange })
   useEffect(() => {
     latestRef.current = editedTrack
     if (!liveReadyRef.current) { liveReadyRef.current = true; return undefined }
-    if (!onLiveChange) return undefined
-    const t = setTimeout(() => onLiveChange(editedTrack), 120)
+    const t = setTimeout(() => onLiveChangeRef.current?.(editedTrack), 120)
     return () => clearTimeout(t)
-  }, [editedTrack, onLiveChange])
+  }, [editedTrack])
 
   // En repliant (ou en passant à un autre son) : une étape d'historique, si quelque chose a changé.
   useEffect(() => () => {

@@ -5,8 +5,8 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { Howl } from 'howler'
 import OrchestrationFicheCard from './OrchestrationFicheCard'
-import { getSearchIndex } from '../../utils/soundSearch'
-import { queriesForTrack, rankCandidates, creationPrompt, wantsLongSound, CREATION_LINKS } from '../../utils/soundRanking'
+import { queriesForTrack, creationPrompt, wantsLongSound, CREATION_LINKS } from '../../utils/soundRanking'
+import { rankSounds, queriesFor } from '../../utils/soundRankClient'
 import { uploadSoundFile } from '../../utils/soundUpload'
 import { playableUrl, readSoundFile, howlFormat } from '../../utils/diskAccess'
 import { hasOrchestrationFiche, webSearchUrl } from '../../utils/ficheCard'
@@ -26,11 +26,22 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
   const [copied, setCopied] = useState(false)
   const howlRef = useRef(null)
 
-  const index = useMemo(() => (soundLibrary?.length ? getSearchIndex(soundLibrary) : null), [soundLibrary])
-  const candidates = useMemo(() => {
-    const qs = [query, ...suggestions.filter((q) => q !== query)]
-    return rankCandidates(index, qs, { long: wantsLongSound(track), limit: 6, exclude: track.soundId })
-  }, [index, query, suggestions, track])
+  // Recherche rapide (étape 2d) : tes mots seuls (les mots de la fiche ne s'y mêlent que si tu
+  // cliques une recherche proposée), lancée 200 ms après la dernière frappe, hors du fil de
+  // l'interface. Les résultats précédents restent affichés, estompés, le temps du calcul.
+  const [results, setResults] = useState({ key: null, list: [] })
+  const long = wantsLongSound(track)
+  const key = JSON.stringify([query.trim(), long, track.soundId])
+  useEffect(() => {
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      const list = await rankSounds(soundLibrary, queriesFor(query, suggestions), { long, limit: 6, exclude: track.soundId })
+      if (!cancelled) setResults({ key, list })
+    }, results.key == null ? 0 : 200)
+    return () => { cancelled = true; clearTimeout(timer) }
+  }, [key, soundLibrary]) // eslint-disable-line react-hooks/exhaustive-deps
+  const candidates = results.list
+  const searching = results.key !== key
 
   const stop = useCallback(() => {
     if (howlRef.current) { howlRef.current.unload(); howlRef.current = null }
@@ -109,7 +120,7 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
       <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Recherche dans la bibliothèque" placeholder="Chercher dans ta bibliothèque…"
         style={{ width: '100%', boxSizing: 'border-box', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #34363c', background: '#101114', color: '#ececef', fontSize: '0.8rem', fontFamily: 'inherit' }} />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+      <div aria-busy={searching} style={{ display: 'flex', flexDirection: 'column', gap: '2px', opacity: searching ? 0.45 : 1, transition: 'opacity 120ms' }}>
         {candidates.map((s) => (
           <div key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.35rem 0.4rem', borderRadius: '8px', background: playingId === s.id ? '#24221d' : 'transparent' }}>
             <button type="button" onClick={() => play(s)} aria-label={`Écouter ${s.label}`}
@@ -126,7 +137,7 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
             </button>
           </div>
         ))}
-        {!candidates.length && <p style={{ margin: '0.2rem 0', fontSize: '0.78rem', color: '#8e9198' }}>{query.trim() ? 'Rien dans la bibliothèque pour ces mots.' : 'Tape une recherche.'}</p>}
+        {!candidates.length && !searching && <p style={{ margin: '0.2rem 0', fontSize: '0.78rem', color: '#8e9198' }}>{query.trim() ? 'Rien dans la bibliothèque pour ces mots.' : 'Tape une recherche.'}</p>}
         {message && <p role="status" style={{ margin: '0.2rem 0', fontSize: '0.75rem', color: '#f3cb86' }}>{message}</p>}
         <button type="button" onClick={() => onOpenLibrary(query)} style={{ ...btn, alignSelf: 'flex-start', marginTop: '0.2rem', border: 0, padding: 0, minHeight: '24px', color: '#a9abb2', textDecoration: 'underline' }}>
           Toute la bibliothèque →

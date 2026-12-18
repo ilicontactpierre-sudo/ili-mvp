@@ -91,7 +91,9 @@ describe('branchement (gardes)', () => {
   it('les réglages s\'appliquent en direct, l\'historique se fait en repliant', () => {
     expect(timeline).toContain('onLiveChange={handleLiveSoundTrack}')
     expect(timeline).toContain('onCommit={handleCommitSoundTrack}')
-    expect(panel).toContain('setTimeout(() => onLiveChange(editedTrack), 120)')
+    expect(panel).toContain('setTimeout(() => onLiveChangeRef.current?.(editedTrack), 120)')
+    // étape 2d : seul un vrai changement de réglage relance l'envoi (sinon boucle de rendus)
+    expect(panel).toContain('onLiveChangeRef.current?.(editedTrack), 120)\n    return () => clearTimeout(t)\n  }, [editedTrack])')
     expect(panel).toContain('if (JSON.stringify(latestRef.current) !== initialJsonRef.current) onCommit(latestRef.current)')
   })
   it('un bloc supprimé n\'est pas réenregistré en repliant', () => {

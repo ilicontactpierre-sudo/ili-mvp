@@ -8,6 +8,7 @@ import SoundBlockPanel from './SoundBlockPanel'
 import { VFX_TYPES, getVolumeColor } from './constants'
 import { buildSegmentIndex, buildSoundLookup } from '../../utils/timelineRows'
 import { soundsOnSegment, vfxOnSegment, soundSummary, isGhostTrack } from '../../utils/segmentInspector'
+import { warmUp } from '../../utils/soundRankClient'
 import { playableUrl, howlFormat, isDiskSupported, linkedFolderName, restoreDisk, linkDisk, onDiskChange } from '../../utils/diskAccess'
 
 export const INSPECTOR_WIDTH = 400
@@ -43,7 +44,16 @@ export default function SoundInspector({
 }) {
   const segIndex = useMemo(() => buildSegmentIndex(segments), [segments])
   const lookup = useMemo(() => buildSoundLookup(soundLibrary), [soundLibrary])
-  const soundOf = useCallback((track) => findSound ? findSound(track) : lookup.get(track.soundId), [findSound, lookup])
+  useEffect(() => { warmUp(soundLibrary) }, [soundLibrary])
+  // Le son d'une ligne : la table d'abord ; la recherche lente (anciens noms de fichiers) une seule
+  // fois par son, gardée en mémoire (étape 2d : elle reparcourait 109 000 sons à chaque frappe).
+  const slowCache = useMemo(() => new Map(), [findSound, lookup]) // eslint-disable-line react-hooks/exhaustive-deps
+  const soundOf = useCallback((track) => {
+    const hit = lookup.get(track.soundId)
+    if (hit || !findSound) return hit
+    if (!slowCache.has(track.soundId)) slowCache.set(track.soundId, findSound(track))
+    return slowCache.get(track.soundId)
+  }, [findSound, lookup, slowCache])
   const { sounds, music } = useMemo(
     () => soundsOnSegment(segIndex, segments, soundTracks, focusIndex),
     [segIndex, segments, soundTracks, focusIndex],
