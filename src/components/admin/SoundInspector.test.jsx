@@ -60,7 +60,9 @@ describe('inspecteur de segment (étape 2a)', () => {
   it('un son à trouver s\'ouvre sur « Trouver le son »', () => {
     const t = text(render({ openTrackId: 'tv' }))
     expect(t).toContain('Trouver le son')
-    expect(t).toContain('Ouvrir la bibliothèque')
+    expect(t).toContain('Bibliothèque complète')
+    expect(t).toContain('YouTube ↗')
+    expect(t).toContain('Créer avec ElevenLabs')
   })
   it('la musique garde son prompt Suno', () => {
     const html = renderToString(createElement(SoundInspector, {
@@ -68,6 +70,11 @@ describe('inspecteur de segment (étape 2a)', () => {
       onOpenTrack: noop, onClose: noop, onLiveChange: noop, onCommit: noop, onDelete: noop, onSoundReplace: noop, onRealTimeUpdate: noop, onSoundsImported: noop,
     }))
     expect(text(html)).toContain('Get Up Stand Up')
+  })
+  it('la coupe du fichier montre aussi ses fondus', () => {
+    const t = text(render({ openTrackId: 'respi' }))
+    expect(t).toContain('◢ 0 ms')
+    expect(t).toContain('◣ 0 ms')
   })
 })
 

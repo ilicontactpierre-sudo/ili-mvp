@@ -25,6 +25,18 @@ class AudioEngine {
     // Sans curseurs (admin, tests), rien ne change.
     this.categoryBus = null
     this._categoryByKey = new Map()
+    // Fondus du fichier (étape 2b, 18/12/2026) : par bloc, { fadeIn, fadeOut } en ms.
+    // Ils s'appliquent à chaque lecture du fichier (chaque tour de boucle), sur un gain à
+    // part, après celui de Howler : les fondus du bloc et l'automation n'y touchent pas.
+    this._fileFadesByKey = new Map()
+    this._fileFadeTimers = new Map()
+    this._fileFadeHowls = new WeakSet()
+  }
+  setFileFades(key, fadeIn = 0, fadeOut = 0) {
+    const fi = Math.max(0, Number(fadeIn) || 0)
+    const fo = Math.max(0, Number(fadeOut) || 0)
+    if (fi > 0 || fo > 0) this._fileFadesByKey.set(key, { fadeIn: fi, fadeOut: fo })
+    else this._fileFadesByKey.delete(key)
   }
   setCategoryBus(bus) {
     this.categoryBus = bus || null
@@ -32,7 +44,9 @@ class AudioEngine {
   // Catégorie de chaque bloc, retenue par sa clé (la même que playingSounds).
   _rememberCategories(soundTracks) {
     for (const track of soundTracks) {
-      if (track) this._categoryByKey.set(track.id || track.soundId, categoryOf(track))
+      if (!track) continue
+      this._categoryByKey.set(track.id || track.soundId, categoryOf(track))
+      this.setFileFades(track.id || track.soundId, track.fileFadeIn, track.fileFadeOut)
     }
   }
   // Applique le gain (dB), puis le master volume, puis la courbe quadratique perceptuelle
@@ -97,6 +111,7 @@ class AudioEngine {
   stopSound(soundId, trackId) {
     const key = trackId || soundId
     this._fadeTokens.delete(key)
+    if (this._fileFadeTimers.has(key)) { clearTimeout(this._fileFadeTimers.get(key)); this._fileFadeTimers.delete(key) }
     this._stopPanAnimation(key)
     const soundState = this.playingSounds.get(key)
     if (soundState) {
@@ -242,6 +257,8 @@ class AudioEngine {
       }
     })
     this.playingSounds.clear()
+    this._fileFadeTimers.forEach((t) => clearTimeout(t))
+    this._fileFadeTimers.clear()
   }
   _applyTrimSprite(howl, soundId, trimStart, trimEnd, trackId) {
     const start = trimStart || 0
@@ -265,7 +282,79 @@ class AudioEngine {
     if (this.categoryBus) {
       this.categoryBus.route(howl, instanceId, this._categoryByKey.get(trackId || soundId) ?? 'sfx')
     }
+    this._applyFileFades(howl, instanceId, trackId || soundId, trimStart, trimEnd)
     return instanceId
+  }
+
+  // Fondus du fichier : un gain intercalé entre la copie de son et sa sortie (curseur de
+  // catégorie, ou sortie générale de Howler), avec son enveloppe programmée sur l'horloge
+  // audio. Sans fondus, une copie réutilisée par Howler est rebranchée en direct.
+  _fileFadeOutput(key) {
+    if (this.categoryBus?.gains) {
+      const cat = this._categoryByKey.get(key) ?? 'sfx'
+      return this.categoryBus.gains[cat === 'music' ? 'music' : 'sfx'] || null
+    }
+    return (typeof globalThis !== 'undefined' && globalThis.Howler && globalThis.Howler.masterGain) || null
+  }
+  _applyFileFades(howl, instanceId, key, trimStart, trimEnd) {
+    try {
+      // Aucun fondu de fichier sur ce son, et jamais eu : on ne touche à rien.
+      const fades = this._fileFadesByKey.get(key)
+      if (!fades && !this._fileFadeHowls.has(howl)) return
+      const sound = howl && typeof howl._soundById === 'function' ? howl._soundById(instanceId) : null
+      const node = sound && sound._node
+      if (!node || typeof node.connect !== 'function' || !node.context) return
+      const out = this._fileFadeOutput(key)
+      if (!out) return
+      if (!fades) {
+        if (sound._iliFileGain) {
+          node.disconnect()
+          node.connect(out)
+          sound._iliFileGain.disconnect()
+          sound._iliFileGain = null
+        }
+        return
+      }
+      const ctx = node.context
+      this._fileFadeHowls.add(howl)
+      if (!sound._iliFileGain) {
+        sound._iliFileGain = ctx.createGain()
+        node.disconnect()
+        node.connect(sound._iliFileGain)
+      }
+      const g = sound._iliFileGain
+      try { g.disconnect() } catch { /* pas encore branché */ }
+      g.connect(out)
+      const start = trimStart || 0
+      const total = (howl.duration() || 0) * 1000
+      const durMs = (trimEnd != null && trimEnd > start ? trimEnd : total) - start
+      if (!(durMs > 0)) return
+      this._scheduleFileEnvelope(g.gain, ctx.currentTime, durMs, fades)
+      // Boucle native (sans raccord) : l'enveloppe recommence à chaque tour.
+      if (this._fileFadeTimers.has(key)) clearTimeout(this._fileFadeTimers.get(key))
+      const repeat = () => {
+        const st = this.playingSounds.get(key)
+        if (!st || st.instanceId !== instanceId || !st.loop || this._crossfadeMs(st.loop, st.loopCrossfade) > 0) {
+          this._fileFadeTimers.delete(key)
+          return
+        }
+        this._scheduleFileEnvelope(g.gain, ctx.currentTime, durMs, fades)
+        this._fileFadeTimers.set(key, setTimeout(repeat, durMs))
+      }
+      this._fileFadeTimers.set(key, setTimeout(repeat, durMs))
+    } catch { /* jamais bloquant : sans fondus du fichier, le son joue quand même */ }
+  }
+  _scheduleFileEnvelope(param, t0, durMs, { fadeIn, fadeOut }) {
+    const fi = Math.min(fadeIn, durMs) / 1000
+    const fo = Math.min(fadeOut, Math.max(0, durMs - Math.min(fadeIn, durMs))) / 1000
+    const d = durMs / 1000
+    param.cancelScheduledValues(t0)
+    param.setValueAtTime(fi > 0 ? 0 : 1, t0)
+    if (fi > 0) param.linearRampToValueAtTime(1, t0 + fi)
+    if (fo > 0) {
+      param.setValueAtTime(1, t0 + d - fo)
+      param.linearRampToValueAtTime(0, t0 + d)
+    }
   }
 
   _crossfadeMs(loop, loopCrossfade) {

@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import { Howl } from 'howler'
 import { SOUND_BLOCK_COLORS, getVolumeColor } from './constants'
 import InlineWaveform from './InlineWaveform'
+import SoundChooser from './SoundChooser'
+import { isMusic } from '../../utils/musicZone'
 import SoundLibraryPicker from './SoundLibraryPicker'
 import AudioEngine from '../../engine/AudioEngine'
-import OrchestrationFicheCard from './OrchestrationFicheCard'
-import { hasOrchestrationFiche } from '../../utils/ficheCard'
 // ── Conversion gain linéaire (ce qu'utilise Howler) ↔ position perceptuelle ──
 // L'oreille perçoit le volume de façon logarithmique, pas linéaire (c'est
 // pourquoi les faders de consoles de mixage sont calibrés en dB). On mappe
@@ -50,8 +50,6 @@ function SoundBlockPanel({
   const [tab, setTab] = useState(isGhost ? 'find' : 'set')
   const [showSegPop, setShowSegPop] = useState(false)
   const [showSoundPicker, setShowSoundPicker] = useState(false)
-  const [showSunoPrompt, setShowSunoPrompt] = useState(false)
-  const [sunoCopyStatus, setSunoCopyStatus] = useState('idle')
   const [pickerInitialSearch, setPickerInitialSearch] = useState('')
   // Texte brut des champs segment début/fin — découplé du calcul d'index,
   // pour ne jamais écraser ce que l'utilisateur est en train de taper.
@@ -232,6 +230,7 @@ function SoundBlockPanel({
     const howl = new Howl({ src: [sound.url], preload: true })
     previewHowlRef.current = howl
     const engine = new AudioEngine(new Map([[editedTrack.soundId, howl]]))
+    engine.setFileFades('preview', editedTrack.fileFadeIn, editedTrack.fileFadeOut)
     previewEngineRef.current = engine
     const playSettings = {
       trackId: 'preview',
@@ -334,7 +333,8 @@ function SoundBlockPanel({
           <section>
             <div style={sectionTitle}>Fichier</div>
             {sound
-              ? <InlineWaveform sound={sound} trimStart={editedTrack.trimStart} trimEnd={editedTrack.trimEnd} gainDb={editedTrack.gainDb ?? 0} onChange={handlePatch} />
+              ? <InlineWaveform sound={sound} trimStart={editedTrack.trimStart} trimEnd={editedTrack.trimEnd} gainDb={editedTrack.gainDb ?? 0}
+                  fileFadeIn={editedTrack.fileFadeIn || 0} fileFadeOut={editedTrack.fileFadeOut || 0} onChange={handlePatch} />
               : <div style={{ fontSize: '0.78rem', color: '#e9997f' }}>Son introuvable dans la bibliothèque.</div>}
           </section>
 
@@ -610,143 +610,25 @@ function SoundBlockPanel({
       )}
 
       {tab === 'find' && (
-        <div style={{ padding: '0.8rem 0.6rem 0.7rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {hasOrchestrationFiche(editedTrack) && (
-            <OrchestrationFicheCard inline track={editedTrack}
-              onSearchLibrary={(query) => { setPickerInitialSearch(query); setShowSoundPicker(true) }} />
-          )}
-      {/* Note d'orchestration Claude */}
-      {soundTrack._orchestrationNote && (
-        <div style={{
-          marginBottom: '1rem',
-          padding: '0.5rem 0.75rem',
-          backgroundColor: 'rgba(79,70,229,0.08)',
-          border: '1px solid rgba(79,70,229,0.2)',
-          borderRadius: '6px',
-          fontSize: '0.73rem',
-          color: 'rgba(200,200,255,0.75)',
-          lineHeight: 1.5,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '0.35rem',
-        }}>
-          <div style={{ opacity: 0.55, fontSize: '0.65rem', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
-            Note Claude
-          </div>
-          <div style={{ fontStyle: 'italic' }}>
-            {soundTrack._orchestrationNote}
-          </div>
-          {soundTrack._orchestrationKeyword && (
-            <button
-              onClick={() => {
-                setPickerInitialSearch(soundTrack._orchestrationKeyword || '')
-                setShowSoundPicker(true)
-              }}
-              title="Rechercher avec ce keyword"
-              style={{
-                alignSelf: 'flex-start',
-                marginTop: '0.1rem',
-                padding: '0.2rem 0.55rem',
-                fontSize: '0.68rem',
-                background: 'rgba(79,70,229,0.2)',
-                border: '1px solid rgba(79,70,229,0.35)',
-                borderRadius: '4px',
-                color: 'rgba(180,180,255,0.9)',
-                cursor: 'pointer',
-              }}
-            >
-              🔍 Chercher «&nbsp;{soundTrack._orchestrationKeyword}&nbsp;»
-            </button>
-          )}
-        </div>
-      )}
-      {/* Prompt Suno — repliable, uniquement si Claude en a proposé un */}
-      {soundTrack._orchestrationSunoPrompt && (
-        <div style={{ marginBottom: '1rem' }}>
-          <button
-            onClick={() => setShowSunoPrompt(v => !v)}
-            style={{
-              width: '100%',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '0.4rem 0.65rem',
-              background: 'rgba(124,58,237,0.08)',
-              border: '1px solid rgba(124,58,237,0.25)',
-              borderRadius: '6px',
-              color: 'rgba(196,181,253,0.9)',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
+        <div style={{ padding: '0.8rem 0.6rem 0.7rem' }}>
+          <SoundChooser
+            track={editedTrack}
+            sound={sound}
+            soundLibrary={soundLibrary}
+            adminPassword={adminPassword}
+            music={isMusic(editedTrack)}
+            color={color}
+            onSoundsImported={onSoundsImported}
+            onOpenLibrary={(query) => { setPickerInitialSearch(query); setShowSoundPicker(true) }}
+            onReplace={(newSound) => {
+              const updated = { ...editedTrack, soundId: newSound.id, muted: false }
+              delete updated.broken
+              setEditedTrack(updated)
+              setTab('set')
+              if (onRealTimeUpdate) onRealTimeUpdate(updated)
+              if (onSoundReplace) onSoundReplace(updated)
             }}
-          >
-            <span>🎵 Prompt Suno</span>
-            <span style={{ opacity: 0.6, fontSize: '0.7rem' }}>{showSunoPrompt ? '▲ replier' : '▼ afficher'}</span>
-          </button>
-          {showSunoPrompt && (
-            <div style={{
-              marginTop: '0.4rem',
-              padding: '0.5rem 0.65rem',
-              backgroundColor: 'rgba(124,58,237,0.06)',
-              border: '1px solid rgba(124,58,237,0.18)',
-              borderRadius: '6px',
-            }}>
-              <div style={{
-                fontSize: '0.72rem',
-                color: 'rgba(220,210,255,0.85)',
-                lineHeight: 1.5,
-                fontFamily: 'monospace',
-                whiteSpace: 'pre-wrap',
-                wordBreak: 'break-word',
-                marginBottom: '0.5rem',
-              }}>
-                {soundTrack._orchestrationSunoPrompt}
-              </div>
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(soundTrack._orchestrationSunoPrompt).then(() => {
-                    setSunoCopyStatus('copied')
-                    setTimeout(() => setSunoCopyStatus('idle'), 2000)
-                  }).catch(() => {
-                    const el = document.createElement('textarea')
-                    el.value = soundTrack._orchestrationSunoPrompt
-                    el.style.cssText = 'position:fixed;opacity:0'
-                    document.body.appendChild(el)
-                    el.select()
-                    document.execCommand('copy')
-                    document.body.removeChild(el)
-                    setSunoCopyStatus('copied')
-                    setTimeout(() => setSunoCopyStatus('idle'), 2000)
-                  })
-                }}
-                style={{
-                  padding: '0.3rem 0.6rem',
-                  fontSize: '0.7rem',
-                  background: sunoCopyStatus === 'copied' ? 'rgba(74,222,128,0.15)' : 'rgba(124,58,237,0.15)',
-                  border: `1px solid ${sunoCopyStatus === 'copied' ? 'rgba(74,222,128,0.4)' : 'rgba(124,58,237,0.35)'}`,
-                  borderRadius: '4px',
-                  color: sunoCopyStatus === 'copied' ? 'rgba(134,239,172,0.9)' : 'rgba(196,181,253,0.9)',
-                  cursor: 'pointer',
-                }}
-              >
-                {sunoCopyStatus === 'copied' ? '✓ Copié' : '📋 Copier'}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
-            <button type="button" onClick={() => { setPickerInitialSearch(''); setShowSoundPicker(true) }}
-              style={{ ...chip(true), background: '#4f46e5', borderColor: '#4f46e5', color: '#fff' }}>🔍 Ouvrir la bibliothèque</button>
-            {!soundTrack._orchestrationSunoPrompt && (editedTrack._orchestrationBrief || editedTrack._orchestrationNote) && (
-              <button type="button" title="Copie la description et ouvre ElevenLabs" style={chip(false)}
-                onClick={() => {
-                  const text = editedTrack._orchestrationBrief || editedTrack._orchestrationNote
-                  try { navigator.clipboard.writeText(text) } catch { /* presse-papiers indisponible */ }
-                  window.open('https://elevenlabs.io/app/sound-effects', '_blank', 'noopener,noreferrer')
-                }}>✦ ElevenLabs ↗</button>
-            )}
-          </div>
+          />
         </div>
       )}
 

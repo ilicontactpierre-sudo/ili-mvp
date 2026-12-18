@@ -33,7 +33,8 @@ const EXTRA = ['pluie', 'porte qui grince', 'vent forêt', 'cafés', 'Mer, vague
 describe('recherche par index = recherche d’origine', () => {
   const lib = sampleLibrary(25)
   const queries = [...storyKeywords().slice(0, 40), ...EXTRA]
-  it('échantillon de la vraie bibliothèque, mots-clés des histoires et requêtes en français', () => {
+  // Délai porté à 20 s (18/12/2026) : sur l'iMac, ce test lourd frôlait les 5 s par défaut.
+  it('échantillon de la vraie bibliothèque, mots-clés des histoires et requêtes en français', { timeout: 20000 }, () => {
     expect(lib.length).toBeGreaterThan(4000)
     const index = buildSearchIndex(lib)
     let nonEmpty = 0

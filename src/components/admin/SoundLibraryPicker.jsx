@@ -14,8 +14,7 @@ import { createPortal } from 'react-dom'
 import { Howl } from 'howler'
 import SoundImporter from './SoundImporter'
 import { filterAndScoreSounds } from '../../utils/soundSearch'
-import { FFmpeg } from '@ffmpeg/ffmpeg'
-import { fetchFile, toBlobURL } from '@ffmpeg/util'
+import { uploadSoundFile } from '../../utils/soundUpload'
 
 const FAMILIES = [
   { id: 'nature',     label: '🌿 Nature',      boom: ['NATURE','WATER','BIRDS','ANIMALS','CREATURE','CREATURES','VEGETATION','WEATHER','WIND','RAIN','ROCKS','EXTERIOR'] },
@@ -75,8 +74,6 @@ useEffect(() => {
   const [cleaningIds, setCleaningIds] = useState(new Set())
   const howlRef = useRef(null)
   const timerRef = useRef(null)
-  const ffmpegRef = useRef(null)
-  const ffmpegLoadedRef = useRef(false)
 
   // Nettoyer le son au démontage
   useEffect(() => {
@@ -210,75 +207,8 @@ const handleFileSelected = async (e) => {
     e.target.value = ''
     setUploadingId(sound.id)
     try {
-      const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL
-      const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY
-
-      // 1. Compression MP3 via FFmpeg WASM
-      if (!ffmpegRef.current) ffmpegRef.current = new FFmpeg()
-      const ffmpeg = ffmpegRef.current
-
-      if (!ffmpegLoadedRef.current) {
-        const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm'
-        await ffmpeg.load({
-          coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-          wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-        })
-        ffmpegLoadedRef.current = true
-      }
-
-      const inputExt = file.name.split('.').pop().toLowerCase()
-      const inputName = `input.${inputExt}`
-      const outputName = `${sound.id}.mp3`
-
-      await ffmpeg.writeFile(inputName, await fetchFile(file))
-      await ffmpeg.exec([
-        '-i', inputName,
-        '-codec:a', 'libmp3lame',
-        '-qscale:a', '4',   // qualité VBR ~165 kbps, bon compromis taille/qualité
-        '-ar', '44100',
-        outputName
-      ])
-      const mp3Data = await ffmpeg.readFile(outputName)
-      const mp3Blob = new Blob([mp3Data.buffer], { type: 'audio/mpeg' })
-
-      // 2. Demander une URL signée à Vercel (payload minuscule — juste le nom de fichier)
-      const signedRes = await fetch('/api/get-upload-url', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: adminPassword, filename: outputName }),
-      })
-      if (!signedRes.ok) {
-        const text = await signedRes.text()
-        throw new Error(`URL signée échouée (${signedRes.status}) : ${text.slice(0, 200)}`)
-      }
-      const { signedUrl, publicUrl } = await signedRes.json()
-
-      // 3. Upload binaire direct vers Supabase — Vercel ne voit plus le fichier
-      const uploadRes = await fetch(signedUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'audio/mpeg' },
-        body: mp3Blob,
-      })
-      if (!uploadRes.ok) {
-        const text = await uploadRes.text()
-        throw new Error(`Upload Supabase échoué (${uploadRes.status}) : ${text.slice(0, 200)}`)
-      }
-
-// 4. URL publique retournée par get-upload-url
-      // 5. Enregistrer dans la table Supabase
-      const saveRes = await fetch('/api/upload-sound', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          password: adminPassword,
-          soundEntry: { ...sound, url: publicUrl },
-        }),
-      })
-      if (!saveRes.ok) {
-        const err = await saveRes.json()
-        throw new Error(`Mise à jour index échouée : ${err.error || saveRes.status}`)
-      }
-
+      // Envoi : src/utils/soundUpload.js (même chaîne qu'avant, partagée avec l'inspecteur).
+      const { url: publicUrl } = await uploadSoundFile({ sound, file, adminPassword })
       const updatedSound = { ...sound, url: publicUrl }
       // Mettre à jour la soundLibrary locale du picker immédiatement
       // (la prop soundLibrary ne sera pas re-rendue tant que le picker est ouvert)

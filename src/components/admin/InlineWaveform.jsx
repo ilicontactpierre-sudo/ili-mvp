@@ -1,5 +1,6 @@
 // Forme d'onde du fichier, dans l'inspecteur (étape 2a, 13/12/2026).
-// Coupe (on tire les bords), gain et normalisation, appliqués en direct au bloc.
+// Coupe (on tire les bords), fondus du fichier (les poignées en haut des bords, étape 2b),
+// gain et normalisation, appliqués en direct au bloc.
 // Remplace la fenêtre « Modifier le trim » (WaveformTrimmer) dans le panneau.
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { computePeaks, dbToLinear, normalizeGainDb, soundSource } from '../../utils/audioPeaks'
@@ -9,13 +10,15 @@ const C_OUT = '#3a3c42'
 const C_IN = '#c9a15c'
 const C_CLIP = '#e9775f'
 const C_EDGE = '#f0b860'
+const HANDLE_Y = 7
+const HANDLE_R = 5
 
 const fmt = (ms) => {
   const s = (ms || 0) / 1000
   return s < 60 ? `${s.toFixed(2).replace('.', ',')} s` : `${Math.floor(s / 60)} min ${(s % 60).toFixed(1).replace('.', ',')}`
 }
 
-export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, onChange }) {
+export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, fileFadeIn = 0, fileFadeOut = 0, onChange }) {
   const canvasRef = useRef(null)
   const boxRef = useRef(null)
   const dragging = useRef(null)
@@ -75,7 +78,23 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
     ctx.fillStyle = C_EDGE
     ctx.fillRect(Math.max(0, sx - 1.5), 0, 3, H)
     ctx.fillRect(Math.min(W - 3, ex - 1.5), 0, 3, H)
-  }, [peaks, durationMs, start, end, gainDb])
+    // Fondus du fichier : la pente du volume, et une poignée en haut de chaque bord.
+    const fix = ((start + fileFadeIn) / durationMs) * W
+    const fox = ((end - fileFadeOut) / durationMs) * W
+    ctx.strokeStyle = C_EDGE
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    ctx.moveTo(sx, H - 2); ctx.lineTo(fix, HANDLE_Y); ctx.lineTo(fox, HANDLE_Y); ctx.lineTo(ex, H - 2)
+    ctx.stroke()
+    for (const x of [fix, fox]) {
+      ctx.beginPath()
+      ctx.arc(Math.min(W - HANDLE_R, Math.max(HANDLE_R, x)), HANDLE_Y, HANDLE_R, 0, Math.PI * 2)
+      ctx.fillStyle = '#18191c'
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.stroke()
+    }
+  }, [peaks, durationMs, start, end, gainDb, fileFadeIn, fileFadeOut])
 
   useEffect(() => { draw() }, [draw])
 
@@ -97,6 +116,20 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
 
   const onDown = (e) => {
     if (!peaks) return
+    const r = canvasRef.current.getBoundingClientRect()
+    const x = e.clientX - r.left
+    const y = e.clientY - r.top
+    const px = (ms) => (ms / durationMs) * r.width
+    // En haut, près d'une poignée : on règle un fondu ; ailleurs : la coupe la plus proche.
+    if (y <= HANDLE_Y + 9) {
+      const dIn = Math.abs(x - px(start + fileFadeIn))
+      const dOut = Math.abs(x - px(end - fileFadeOut))
+      if (Math.min(dIn, dOut) <= 12) {
+        dragging.current = dIn <= dOut ? 'fadeIn' : 'fadeOut'
+        e.preventDefault()
+        return
+      }
+    }
     const ms = msAt(e.clientX)
     dragging.current = Math.abs(ms - start) <= Math.abs(ms - end) ? 'start' : 'end'
     e.preventDefault()
@@ -107,14 +140,17 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
     const move = (e) => {
       if (!dragging.current) return
       const ms = msAt(e.clientX)
-      if (dragging.current === 'start') onChange({ trimStart: Math.max(0, Math.min(ms, end - gap)) })
-      else onChange({ trimEnd: Math.min(durationMs, Math.max(ms, start + gap)) })
+      const span = end - start
+      if (dragging.current === 'fadeIn') onChange({ fileFadeIn: Math.round(Math.max(0, Math.min(ms - start, span - fileFadeOut)) / 10) * 10 })
+      else if (dragging.current === 'fadeOut') onChange({ fileFadeOut: Math.round(Math.max(0, Math.min(end - ms, span - fileFadeIn)) / 10) * 10 })
+      else if (dragging.current === 'start') onChange({ trimStart: Math.max(0, Math.min(ms, end - gap - fileFadeIn - fileFadeOut)) })
+      else onChange({ trimEnd: Math.min(durationMs, Math.max(ms, start + gap + fileFadeIn + fileFadeOut)) })
     }
     const up = () => { dragging.current = null }
     window.addEventListener('mousemove', move)
     window.addEventListener('mouseup', up)
     return () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
-  }, [msAt, durationMs, start, end, onChange])
+  }, [msAt, durationMs, start, end, fileFadeIn, fileFadeOut, onChange])
 
   const norm = normalizeGainDb(maxPeak)
   const label = { color: '#8e9198', fontSize: '0.72rem' }
@@ -128,12 +164,16 @@ export default function InlineWaveform({ sound, trimStart, trimEnd, gainDb = 0, 
             {error || 'Chargement…'}
           </div>
         )}
-        <canvas ref={canvasRef} onMouseDown={onDown} aria-label="Coupe du fichier : tirer les bords" style={{ display: 'block', width: '100%', height: '100%' }} />
+        <canvas ref={canvasRef} onMouseDown={onDown} aria-label="Coupe du fichier : tirer les bords ; fondus : tirer les poignées du haut" style={{ display: 'block', width: '100%', height: '100%' }} />
       </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '0.3rem', fontSize: '0.72rem', color: '#a9abb2', fontVariantNumeric: 'tabular-nums' }}>
-        <span>✂ {fmt(start)} – {fmt(end)}</span>
-        {(start > 0 || (trimEnd != null && trimEnd < durationMs - 5)) && (
-          <button type="button" onClick={() => onChange({ trimStart: 0, trimEnd: undefined })} style={{ ...small, border: 'none', color: '#8e9198', padding: 0, textDecoration: 'underline' }}>fichier entier</button>
+        <span style={{ display: 'flex', gap: '0.7rem' }}>
+          <span>✂ {fmt(start)} – {fmt(end)}</span>
+          <span title="Fondu d'entrée du fichier (poignée en haut à gauche)">◢ {Math.round(fileFadeIn)} ms</span>
+          <span title="Fondu de sortie du fichier (poignée en haut à droite)">◣ {Math.round(fileFadeOut)} ms</span>
+        </span>
+        {(start > 0 || (trimEnd != null && trimEnd < durationMs - 5) || fileFadeIn > 0 || fileFadeOut > 0) && (
+          <button type="button" onClick={() => onChange({ trimStart: 0, trimEnd: undefined, fileFadeIn: 0, fileFadeOut: 0 })} style={{ ...small, border: 'none', color: '#8e9198', padding: 0, textDecoration: 'underline' }}>fichier entier</button>
         )}
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.45rem' }}>

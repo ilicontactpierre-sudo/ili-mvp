@@ -76,17 +76,22 @@ describe('branchement dans le panneau du bloc (gardes)', () => {
   const panel = fs.readFileSync('src/components/admin/SoundBlockPanel.jsx', 'utf8')
   // Étape 2a (13/12/2026) : le panneau est ancré dans l'inspecteur ; la fiche s'y affiche
   // en ligne (onglet « Changer le son ») au lieu d'une carte flottante à côté.
-  it('la fiche s\'affiche dans le panneau, avec la recherche en bibliothèque branchée', () => {
-    expect(panel).toContain('<OrchestrationFicheCard inline track={editedTrack}')
-    expect(panel).toContain('setPickerInitialSearch(query); setShowSoundPicker(true)')
+  // Étape 2b (18/12/2026) : « Changer le son » (SoundChooser) montre la note de Claude,
+  // ses recherches en boutons, et la fiche complète à la demande.
+  it('la fiche s\'affiche dans « Changer le son », ses recherches remplissent la recherche', () => {
+    const chooser = fs.readFileSync('src/components/admin/SoundChooser.jsx', 'utf8')
+    expect(panel).toContain('<SoundChooser')
+    expect(chooser).toContain('<OrchestrationFicheCard inline track={track} onSearchLibrary={(q) => setQuery(q)} />')
+    expect(chooser).toContain("track._orchestrationBrief || track._orchestrationNote")
+    const ranking = fs.readFileSync('src/utils/soundRanking.js', 'utf8')
+    expect(ranking).toContain('track._orchestrationKeyword')
   })
   it('le panneau ancré ne se ferme plus au clic à côté', () => {
     expect(panel).not.toContain("document.addEventListener('mousedown'")
   })
-  it('la carte vient avant le sélecteur de sons et ne modifie pas la carte « Note Claude » existante', () => {
-    expect(panel.indexOf('<OrchestrationFicheCard')).toBeLessThan(panel.indexOf('<SoundLibraryPicker'))
-    expect(panel).toContain('Note Claude')
-    expect(panel).toContain('_orchestrationKeyword')
+  it('la bibliothèque complète reste accessible depuis « Changer le son »', () => {
+    expect(panel).toContain('onOpenLibrary={(query) => { setPickerInitialSearch(query); setShowSoundPicker(true) }}')
+    expect(panel.indexOf('<SoundChooser')).toBeLessThan(panel.indexOf('<SoundLibraryPicker'))
   })
   it('la Description de l\'œuvre n\'est plus transmise à l\'IA', () => {
     const admin = fs.readFileSync('src/pages/AdminPage.jsx', 'utf8')
