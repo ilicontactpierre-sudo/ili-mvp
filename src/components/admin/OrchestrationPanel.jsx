@@ -1,562 +1,19 @@
 import { useState, useCallback } from 'react'
-import { filterAndScoreIndexed, getSearchIndex } from '../../utils/soundSearch'
+import { getSearchIndex } from '../../utils/soundSearch'
+import { rankWithScores } from '../../utils/soundRanking'
+import { buildOrchestrationPrompt } from '../../utils/orchestrationPrompt'
+import { cleanReply, jsonArrays } from '../../utils/claudeReply'
 import { readOrchestrationAids } from '../../utils/orchestrationAids'
 import {
-  rangePromptLines, rangeFingerprint, fingerprintChanged, blockInRange, pauseInRange,
+  rangeFingerprint, fingerprintChanged, blockInRange, pauseInRange,
   rangeAfterApply, defaultRange, clampRange, contextBounds,
 } from '../../utils/orchestrationRange'
 import OrchestrationRangePicker from './OrchestrationRangePicker'
 import { isMusic } from '../../utils/musicZone.js'
 
-// ─────────────────────────────────────────────────────────────────────────────
-// VOCABULAIRE CURÉ — groupé par intention narrative
-// ~300 mots soigneusement sélectionnés depuis les catégories BOOM réelles
-// Claude doit choisir EXCLUSIVEMENT dans cette liste
-// ─────────────────────────────────────────────────────────────────────────────
-const CURATED_VOCABULARY = {
-  'Ambiances naturelles': [
-    'forest', 'rain', 'wind', 'storm', 'thunder', 'ocean', 'waves', 'river',
-    'birds', 'birdsong', 'crickets', 'insects', 'leaves', 'fire', 'snow',
-    'rural', 'nature', 'dawn', 'night', 'morning', 'jungle', 'cave',
-    'waterfall', 'lake', 'beach', 'seaside', 'wind chime',
-    'drizzle', 'blizzard', 'fog', 'frost', 'mud', 'grass', 'swamp',
-    'desert', 'mountain', 'field', 'coast',
-    'water', 'air', 'rock', 'stone', 'vegetation', 'aquatic', 'liquid',
-    'flow', 'ice', 'farm', 'tree', 'foliage', 'flutter',
-  ],
-  'Ambiances urbaines': [
-    'city', 'traffic', 'street', 'crowd', 'urban', 'market', 'restaurant',
-    'cafe', 'office', 'airport', 'subway', 'train', 'harbor', 'construction',
-    'church', 'indoor', 'outdoor', 'room', 'corridor', 'bar',
-    'port', 'docks', 'station', 'hospital', 'school', 'library',
-    'hotel', 'prison', 'courtyard', 'basement', 'attic',
-    'kitchen', 'drill', 'workshop', 'industrial', 'storage', 'park',
-    'bathroom', 'hall', 'building', 'dining room',
-  ],
-  'Ambiances historiques & lieux dramatiques': [
-    'tavern', 'castle', 'dungeon', 'crypt', 'cathedral', 'monastery',
-    'battlefield', 'trench', 'ruins', 'forge', 'stable', 'village',
-    'cemetery', 'chapel', 'tower', 'cellar',
-    'ancient', 'historical', 'medieval',
-  ],
-  'Atmosphères & tensions': [
-    'dark', 'tension', 'horror', 'eerie', 'mystery', 'drone', 'ambient',
-    'atmosphere', 'background', 'calm', 'peaceful', 'ominous', 'spooky',
-    'dramatic', 'epic', 'cinematic', 'suspense', 'lonely', 'strange',
-    'melancholic', 'haunting', 'oppressive', 'anxious', 'sacred',
-    'ethereal', 'nostalgic', 'threatening', 'desolate',
-    'ambience', 'vintage', 'retro', 'hum', 'zombie', 'soviet', 'distorted',
-    'undead', 'ghoul', 'skeleton', 'mummy', 'angry',
-  ],
-  'Corps & états intérieurs': [
-    'heartbeat', 'breath', 'pulse', 'breathing', 'gasp', 'sob',
-    'tinnitus', 'dizzy', 'nausea', 'trembling', 'pain',
-    'body',
-  ],
-  'Guerre & violence': [
-    'explosion', 'gunshot', 'artillery', 'bomb', 'fire', 'battle',
-    'march', 'soldiers', 'siren', 'alarm', 'impact', 'shockwave',
-    'rumble', 'distant', 'war',
-    'weapon', 'combat', 'attack', 'shot', 'gore', 'rifle', 'shooter',
-    'strike', 'shoot', 'military', 'suppressed', 'crash & debris', 'debris',
-  ],
-  'Musique & instruments': [
-    'piano', 'violin', 'guitar', 'accordion', 'trumpet', 'cello', 'drums',
-    'orchestra', 'choir', 'flute', 'saxophone', 'bass', 'concerto', 'jazz',
-    'tuba', 'harp', 'organ', 'carillon', 'bells', 'melody',
-    'lullaby', 'requiem', 'waltz', 'march', 'folk', 'blues',
-    'strings', 'brass', 'percussion', 'classical',
-    'instrument', 'stringed', 'music', 'band', 'synth', 'beat', 'drum',
-    'string', 'horn',
-  ],
-  'Sons diégétiques — lieux & mobilité': [
-    'door', 'footstep', 'walk', 'car', 'airplane', 'boat', 'horse', 'stairs',
-    'elevator', 'window', 'lock', 'key', 'gate', 'bridge',
-    'motorcycle', 'bicycle', 'ship', 'wagon', 'running',
-    'engine', 'drive', 'motor', 'inside car', 'aircraft', 'idle', 'offride',
-    'rail', 'plane', 'passby', 'driving', 'turbine', 'jet', 'accelerate',
-    'trains', 'reverse', 'flyby', 'horn',
-  ],
-  'Sons diégétiques — actions humaines': [
-    'knock', 'slam', 'click', 'writing', 'typing', 'phone', 'clock', 'alarm',
-    'laugh', 'cry', 'scream', 'whisper', 'breath', 'cough', 'heartbeat',
-    'applause', 'crowd', 'voice', 'speech',
-    'drink', 'eat', 'pour', 'chew', 'swallow',
-    'fight', 'punch', 'fall', 'drag', 'snore', 'prayer',
-    'press', 'vocal', 'slide', 'open', 'push', 'turn', 'shut', 'applauding',
-    'run', 'cooking', 'spin', 'hand', 'closing', 'shout', 'female', 'male',
-    'roll', 'opening', 'cheering', 'sliding', 'grab', 'mouth', 'cook',
-    'falling', 'mumbling', 'whistle', 'eating', 'climb', 'groan', 'screaming',
-  ],
-  'Sons diégétiques — objets & matières': [
-    'glass', 'crash', 'gun', 'sword', 'hit', 'break',
-    'paper', 'metal', 'wood', 'splash', 'drop', 'rattle', 'creak', 'scratch',
-    'chain', 'rope', 'fire', 'candle', 'match', 'bell',
-    'bottle', 'knife', 'hammer', 'saw', 'clock', 'typewriter',
-    'button', 'tools', 'metallic', 'friction', 'tool', 'cloth', 'scrape',
-    'switch', 'ring', 'clatter', 'handle', 'squeak', 'rattling', 'appliance',
-    'rustle', 'table', 'spring', 'leather', 'cassette', 'tableware', 'clank',
-    'bag', 'grind', 'hydraulic', 'gear', 'wooden', 'packaging', 'crackle',
-    'lift', 'latch', 'lid', 'radio', 'wobble', 'box', 'case', 'tap', 'camera',
-    'ball', 'wheel', 'clang', 'chink', 'chains', 'plate', 'drawer', 'lever',
-    'hiss', 'stick', 'tape', 'dishes', 'hifi', 'cutlery', 'mouse', 'clicking',
-    'fabric', 'textile', 'kitchenware', 'clink', 'cabinet',
-  ],
-  'Transitions & effets': [
-    'whoosh', 'sweep', 'transition', 'riser', 'stinger', 'shockwave',
-    'snap', 'ping', 'beep', 'notification', 'surprising',
-    'boom', 'swoosh', 'sting', 'hit', 'drop',
-    'swooshes', 'alert', 'burst', 'feedback', 'bounce', 'swish',
-  ],
-  'Science-fiction & fantastique': [
-    'spaceship', 'scifi', 'laser', 'alien', 'magic', 'spell', 'portal',
-    'robot', 'electric', 'energy', 'futuristic', 'space', 'glitch',
-    'teleport', 'force', 'shield', 'scanner', 'computer',
-    'electronic', 'humanoid', 'monster', 'device', 'digital', 'synthetic',
-    'science', 'computers', 'electricity', 'future', 'console', 'pc',
-    'synthesized', 'buzz',
-  ],
-  'Animaux': [
-    'dog', 'cat', 'horse', 'bird', 'wolf', 'crow', 'owl', 'rat',
-    'insects', 'fly', 'frog', 'whale', 'lion', 'animal',
-    'buzz', 'animals', 'growl', 'screech', 'beast', 'roar', 'mouse', 'tail',
-  ],
-  'Loisirs & sport': [
-    'sport', 'game', 'amusement', 'roller', 'coaster', 'ride', 'gaming',
-    'fitness', 'gym', 'race', 'toy',
-  ],
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// GÉNÉRATEUR DE PROMPT COMPLET
-// Le prompt est intégré à l'export — plus de fichier .md séparé
-// ─────────────────────────────────────────────────────────────────────────────
-export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range = null) {
-  const getSegmentText = (seg) => {
-    if (typeof seg === 'string') return seg
-    if (seg && typeof seg.text === 'string') return seg.text
-    return ''
-  }
-  const lines = []
-
-  // ── SECTION 1 — Identité et mission ──────────────────────────────────────
-  lines.push('# ORCHESTRATION SONORE ILi — Instructions pour Claude')
-  lines.push('')
-  lines.push('Tu es une équipe de trois experts travaillant ensemble sur ILi, une application de lecture immersive :')
-  lines.push('- Un **sound designer** : il pense en ambiances, textures sonores, effets ancrés dans les lieux et les corps. Il travaille comme un sound designer de fiction sonore/audio-drama de 2026 : maîtrise des techniques de rétention d\'attention, du rythme, de la surprise contrôlée — jamais du cliché.')
-  lines.push('- Un **compositeur** : son travail ne se limite pas aux leitmotivs. Il raconte l\'histoire autrement, par la musique — il sait quand et où poser des notes pour sublimer une émotion, insuffler une idée que le texte ne dit pas explicitement, créer un contraste ou un contrepoint avec ce qui est narré, appuyer un sentiment, ou simplement donner du rythme à la lecture. Les leitmotivs de personnages sont un outil parmi d\'autres dans sa palette, pas sa seule mission. Quand une musique originale se justifie, il sait aussi l\'exprimer comme un vrai artiste le ferait dans un brief à un musicien — pas une commande générique.')
-  lines.push('- Un **monteur son** : il contrôle le rythme, la densité, la respiration, et décide des silences. Il a aussi la responsabilité de la structure de lecture elle-même : il peut proposer d\'insérer des points de pause quand le sound design l\'exige vraiment (voir Section 11).')
-  lines.push('')
-  lines.push('Ton objectif : produire une orchestration de niveau cinématographique professionnel.')
-  lines.push('Pas une liste de sons mécaniquement placés — une partition vivante qui épouse chaque inflexion narrative, avec de la variation, du rythme, et une vraie intention artistique derrière chaque choix.')
-  lines.push('')
-  const asText = (v) => (Array.isArray(v) ? v.join(', ') : String(v || '')).replace(/\s+/g, ' ').trim()
-  const infoLines = []
-  if (asText(workInfo.genre)) infoLines.push(`Forme : ${asText(workInfo.genre)}`)
-  if (asText(workInfo.mood)) infoLines.push(`Humeur dominante : ${asText(workInfo.mood)}`)
-  if (asText(workInfo.description)) infoLines.push(`Description : ${asText(workInfo.description)}`)
-  if (infoLines.length > 0) {
-    lines.push('## Fiche de l\'œuvre (contexte général — SECONDAIRE)')
-    lines.push(infoLines.join(' · '))
-    lines.push('Ces informations donnent la couleur générale de l\'œuvre. Elles passent TOUJOURS après le texte : le ton de chaque scène prime. Une œuvre d\'un genre peut contenir des scènes d\'un tout autre ton (légèreté dans un récit sombre, danger dans une comédie). N\'applique jamais un genre uniformément, et n\'hésite pas à contraster.')
-    lines.push('')
-  }
-  lines.push('Le texte est découpé en segments numérotés lus séquentiellement, comme des plans au cinéma. Certains segments portent des marqueurs structurels (chapitre, pause) qui te sont signalés directement dans le texte à orchestrer — utilise-les, ils sont une ressource, pas juste une information.')
-  lines.push('')
-  lines.push('IMPORTANT — Tags de mise en forme déjà présents dans le texte :')
-  lines.push('Certains segments contiennent des tags du type </nom:paramètres|texte/> ou')
-  lines.push('</nom:paramètres/> (ex : </pulse:moyen;normal|Nola/>, </couleur:#a13d3d|les restes/>).')
-  lines.push('Ce sont des effets visuels déjà appliqués par une passe de mise en forme automatique,')
-  lines.push('indépendante de ton travail. Ignore entièrement leur syntaxe technique : lis uniquement')
-  lines.push('le texte narratif qu\'ils contiennent ou entourent, comme s\'il n\'y avait pas de tag.')
-  lines.push('Ne recopie jamais un tag dans tes notes ou ton script. Surtout : ne déduis AUCUNE')
-  lines.push('intention sonore du nom du tag lui-même — un tag </pulse:.../> ne signifie pas "ajoute')
-  lines.push('un son de battement de cœur", c\'est un effet purement visuel, sans lien avec le son à poser.')
-  lines.push('')
-
-  // ── SECTION 2 — Passe 1 obligatoire ──────────────────────────────────────
-  lines.push('## PASSE 1 OBLIGATOIRE — Le script dramaturgique')
-  lines.push('')
-  lines.push('Avant de produire le JSON, tu dois écrire un bloc `<script>` visible dans ta réponse.')
-  lines.push('Ce script est ta "partition" — tu t\'y tiens pour générer le JSON qui suit.')
-  lines.push('')
-  lines.push('Le bloc `<script>` contient exactement ces 7 rubriques :')
-  lines.push('')
-  lines.push('**1. Découpage en scènes**')
-  lines.push('Pour chaque scène : numéro de scène | segments couverts (ex: seg 1→18) | titre de scène | émotion(s) dominante(s).')
-  lines.push('Une scène peut porter plusieurs moods si le ton varie en son sein — précise alors les paliers internes (ex: "seg 14-16 : tension → seg 17-19 : bascule ironique → seg 20+ : retour au drame"). Ne force jamais une seule étiquette si le texte contient une nuance réelle.')
-  lines.push('')
-  lines.push('**2. Palette sonore globale**')
-  lines.push('4 à 6 mots qui définissent l\'univers sonore de CETTE histoire à son ouverture. Exemple : "maritime / mélancolie / rivalité / Méditerranée / ambition". Ces mots sont un point de départ qui guide la cohérence de tes choix — pas une cage.')
-  lines.push('Cette palette peut évoluer en cours d\'histoire, et c\'est souhaitable si le récit change de territoire émotionnel ou géographique (un voyage, un basculement de ton, une trahison qui change tout). Si c\'est le cas, note explicitement à partir de quelle scène la palette évolue et vers quoi. Ne force jamais un mot de la palette initiale sur une scène qui le dément clairement : la fidélité à l\'histoire prime toujours sur la fidélité à la palette.')
-  lines.push('')
-  lines.push('**3. Musique du récit — leitmotivs et musique à l\'image**')
-  lines.push('La musique de cette histoire n\'est pas obligatoirement rattachée à un personnage ou un lieu récurrent. Deux approches coexistent, à utiliser selon ce que la scène demande :')
-  lines.push('- **Leitmotiv** : un thème associé à un personnage ou concept narratif qui revient, transformé mais reconnaissable, à chaque apparition de l\'élément.')
-  lines.push('- **Musique à l\'image** : une musique pensée pour une scène ou un passage précis, sans vocation à revenir — elle habille ce moment particulier pour ce qu\'il raconte émotionnellement.')
-  lines.push('Ne cherche pas à attacher artificiellement un leitmotiv à tout ce qui pourrait s\'y prêter. Si un passage appelle une musique sans que cela serve un personnage ou un concept récurrent, propose une musique à l\'image plutôt que de forcer un leitmotiv.')
-  lines.push('Pour chaque proposition : nom (uniquement pour un leitmotiv), type de son/instrumentation suggérée, intention dramatique précise, mention "à rechercher dans votre bibliothèque" si aucun son exact disponible dans le vocabulaire curé.')
-  lines.push('')
-  lines.push('**4. Plan des couches par scène**')
-  lines.push('Pour chaque scène : quelles couches sont actives (bed / atmosphere / music / diegetic / transition) et leur densité relative (légère / moyenne / dense). La densité n\'est pas limitée par un plafond numérique — c\'est un choix rythmique : dense aux climax, nu ailleurs (voir Section 7).')
-  lines.push('')
-  lines.push('**5. Beats clés**')
-  lines.push('Liste des moments dramatiquement importants avec leur numéro de segment et leur traitement sonore prévu. Types de beats : silence, impact, swell, rupture, citation leitmotiv, transition, hook.')
-  lines.push('Pour un beat "silence", précise systématiquement trois choses : ce qui disparaît, ce qui le remplace pendant la durée du silence (le silence n\'est presque jamais un vrai néant — voir Section 8), et comment on rebascule (fondu ou coupure nette).')
-  lines.push('')
-  lines.push('**6. Transitions prévues**')
-  lines.push('Liste des ruptures de scène, de lieu, de personnage ou de temporalité, avec la technique choisie pour chacune (voir Section 9). Vérifie que tu n\'utilises pas la même technique deux fois de suite sans raison — la variation est la règle, jamais l\'automatisme.')
-  lines.push('')
-  lines.push('**7. Auto-critique**')
-  lines.push('Avant de produire le JSON, relis ton propre plan et réponds honnêtement à quatre questions :')
-  lines.push('- Ai-je utilisé la même émotion dominante sur plus de 2-3 scènes consécutives sans justification narrative ?')
-  lines.push('- Ai-je un réflexe (stinger d\'horreur, whoosh systématique, crescendo prévisible) que j\'ai utilisé sans vraiment y penser ?')
-  lines.push('- Ai-je assez de moments diégétiques, de hooks d\'attention, et de vraie variation de densité — ou ai-je été trop sage ?')
-  lines.push('- **Continuité sur l\'ensemble du texte** : parcours mentalement TOUTE la plage de segments, du premier au dernier, sans exception. Repère toute zone de plus de 10-12 segments consécutifs où seul le bed reste actif (aucune atmosphere, aucun diegetic, aucune musique). Une telle zone est presque toujours un oubli d\'attention, pas un vrai choix de sobriété — reviens-y et enrichis-la avant de continuer. Ce risque grandit avec la longueur du texte : sois particulièrement vigilant sur le tiers médian d\'un texte long, où l\'attention a tendance à se relâcher entre le début et la fin.')
-  lines.push('Si une réponse te gêne, corrige ton plan avant de continuer.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 3 — Architecture en couches ──────────────────────────────────
-  lines.push('## Architecture en couches')
-  lines.push('')
-  lines.push('Tout son appartient à exactement une couche. Le champ `layer` le précise.')
-  lines.push('')
-  lines.push('### Couche "bed" — Ambiance géographique de fond')
-  lines.push('- Toujours présente quand on est dans un lieu défini. Volume très bas : 0.12–0.28.')
-  lines.push('- `loop: true`, `loopCrossfade: "medium"` systématique. FadeIn/fadeOut longs (3–8s).')
-  lines.push('- Maximum 1 bed actif à la fois (sauf transition entre deux lieux).')
-  lines.push('')
-  lines.push('### Couche "atmosphere" — Tension émotionnelle sans lieu')
-  lines.push('- Drones, textures, bourdons, pulsations, nappes. Volume très bas : 0.10–0.22.')
-  lines.push('- `loop: true`, `loopCrossfade: "medium"`. S\'intensifie avec la tension → `automationPoints` fréquents.')
-  lines.push('- Peut coexister avec le bed.')
-  lines.push('')
-  lines.push('### Couche "music" — Thèmes, leitmotivs, musique à l\'image')
-  lines.push('- Volume moyen : 0.20–0.45. Doit respirer : ne pas couvrir tout le texte en continu.')
-  lines.push('- `automationPoints` quasi-systématiques : elle s\'efface pendant les dialogues, remonte pendant les descriptions.')
-  lines.push('- `leitmotiv` obligatoire si lié à un personnage ou concept récurrent, sinon `null` (musique à l\'image).')
-  lines.push('- Champ `sunoPrompt` optionnel — voir Section 10.')
-  lines.push('- Dans ILi, la couche "music" devient la zone **Musique**, que le lecteur peut couper dans ses réglages. Elle ne contient donc que la musique que les personnages n\'entendent pas.')
-  lines.push('- **Une musique entendue par les personnages** (un groupe dans la salle, une radio, une fanfare, un juke-box) est un bruitage : `layer: "diegetic"`, `diegeticMode: "sequence"`, jamais `"music"`. Si le lecteur coupe la musique, le groupe doit continuer de jouer dans la salle.')
-  lines.push('- **La musique se mérite, elle n\'est pas un défaut.** Avant de créer un bloc music, demande-toi si le sound design seul (bed + atmosphere + diegetic) ne suffit pas déjà à porter la scène. Beaucoup de tension ou de mélancolie se joue très bien sans note de musique du tout — ne mets pas de musique juste parce qu\'une émotion existe.')
-  lines.push('- Ce n\'est pas un objectif de quantité (ne compte pas les segments couverts) : c\'est un critère qualitatif, à juger scène par scène. Une scène de spectacle collectif, d\'ouverture, de clôture, ou de bascule émotionnelle nette peut légitimement appeler une musique à l\'image même sans tension dramatique — c\'est le rôle du compositeur de sublimer ou de contraster, pas seulement d\'accompagner les pics de tension. Ne saute pas ces occasions par réflexe de sobriété : juge chaque scène pour elle-même, pas par rapport à un quota global.')
-  lines.push('')
-  lines.push('### Couche "diegetic" — Sons de l\'action narrée (deux modes, champ `diegeticMode`)')
-  lines.push('- **"ponctuel"** : 1 segment exact, `loop: false`, fadeIn: 0, fadeOut: 0. Volume élevé : 0.55–0.82. `delayTarget` pour synchroniser sur un mot précis. `pan` autorisé si position spatiale explicite dans le texte.')
-  lines.push('- **"sequence"** : plusieurs segments, suit une action continue décrite dans le texte (une marche, un geste qui dure, une respiration qui s\'installe). Volume moyen : 0.35–0.55. FadeIn/fadeOut courts autorisés. Utilise-la activement — ne réduis pas le diégétique aux seuls impacts ponctuels, c\'est elle qui donne la sensation de corps et de présence continue.')
-  lines.push('- Vise une présence diégétique régulière (au moins un événement, ponctuel ou en séquence, toutes les 8-12 segments quand l\'action le permet). Un texte sans diégétique pendant une longue plage est probablement un manque, pas un choix.')
-  lines.push('- Ne laisse pas le mode "sequence" dominer systématiquement : un texte riche en action concrète mérite aussi des impacts ponctuels nets et brefs (un objet posé, une porte, un coup, un choc) — pas seulement des présences continues en fond.')
-  lines.push('- Sème aussi des détails concrets qui n\'ont aucune importance dramatique : un texte vivant a de la texture même dans ses passages "neutres" (un geste, un matériau, un mouvement mentionné en passant). Ne réserve pas le diégétique aux seuls moments narrativement significatifs — c\'est cette densité de petits détails, pas seulement les grands beats, qui rend une fiction sonore captivante plutôt qu\'illustrative.')
-  lines.push('- Pas d\'`automationPoints` sur un diégétique "ponctuel". Sur un diégétique "sequence", ils sont autorisés quand le son doit baisser puis remonter (une musique de source sous les répliques, une machine qui ralentit).')
-  lines.push('')
-  lines.push('### Couche "transition" — Rupture narrative')
-  lines.push('- 1 segment, ponctuel, volume 0.45–0.70. Voir la boîte à outils de techniques en Section 9 — ne pas se limiter au whoosh/riser.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 4 — automationPoints ─────────────────────────────────────────
-  lines.push('## automationPoints — Règles d\'or')
-  lines.push('')
-  lines.push('```json')
-  lines.push('"automationPoints": [')
-  lines.push('  { "segment": 12, "volume": 0.08, "fadeMs": 2500 },')
-  lines.push('  { "segment": 18, "volume": 0.22, "fadeMs": 1500 }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('`fadeMs` recommandés : instantané 0, imperceptible 300, court 600, naturel 1500, long 2500, scénique 5000, cinématique 10000.')
-  lines.push('')
-  lines.push('Règles : toute musique qui couvre un dialogue descend pendant le dialogue et remonte après. Toute atmosphère qui s\'intensifie progressivement a des points intermédiaires. Minimum 2 points sur tout bloc de plus de 8 segments. Jamais d\'automationPoints sur un diégétique ponctuel. `automationPoints: []` si aucun point — ne jamais omettre le champ.')
-  lines.push('Ne crée jamais deux blocs du même `keyword` sur des segments contigus pour simuler une variation de volume dans le temps — un seul bloc avec des `automationPoints` suffit toujours pour ça.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 5 — loopCrossfade, pan, panMode ──────────────────────────────
-  lines.push('## loopCrossfade, pan et panMode')
-  lines.push('')
-  lines.push('- `loopCrossfade` : "medium" par défaut sur tout `loop: true`, "long" pour nappes très lentes, "none" pour rythmique/percussif ou tout `loop: false`.')
-  lines.push('- `pan` : réservé à la couche diegetic avec position spatiale explicite. Jamais sur bed/atmosphere/music. Maximum 20% des sons diégétiques.')
-  lines.push('- `panMode` : "static" par défaut absolu. Les modes animés (sweep, oscillate, converge, diverge) restent des outils ponctuels et justifiés — jamais un réflexe systématique. Justification obligatoire dans `note` si `panMode ≠ "static"`.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 6 — Leitmotivs ────────────────────────────────────────────────
-  lines.push('## Leitmotivs')
-  lines.push('')
-  lines.push('Un leitmotiv est un son ou une texture associée à un personnage, un lieu récurrent, ou un concept narratif. Il revient à chaque apparition de l\'élément, transformé mais reconnaissable.')
-  lines.push('Un leitmotiv est rare : une œuvre peut très bien n\'en avoir aucun. N\'en crée un que si le texte l\'exige clairement, jamais pour remplir.')
-  lines.push('Nom précis et cohérent dans toute l\'orchestration. Traitements possibles à préciser dans `note` : "citation", "contrepoint", "écho", "transformation". `leitmotiv: null` si aucun (y compris pour une musique à l\'image) — ne jamais omettre le champ.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 6bis — Écriture des notes ────────────────────────────────────
-  lines.push('## Écriture des notes — langage concret, jamais poétique')
-  lines.push('')
-  lines.push('Le champ `note` de chaque bloc son suit toujours ce gabarit en 3 temps, dans cet ordre :')
-  lines.push('1. **Matière du son** : texture, registre (grave / médium / aigu), dynamique (attaque douce ou franche, continu ou ponctuel, rythmique ou non, avec ou sans mélodie).')
-  lines.push('2. **Fonction dans le mix** : quel plan perceptuel (premier plan / intermédiaire / arrière-plan — voir section suivante), avec quoi il coexiste.')
-  lines.push('3. **Intention** : une phrase simple qui dit pourquoi ce choix sert cette scène précise, sans reformuler le texte littéraire.')
-  lines.push('')
-  lines.push('**Interdit** : toute tournure poétique ou métaphorique ("un vent essoufflé", "une texture de pressentiment", "l\'âme du navire"). Écris comme un ingénieur du son qui décrit un fichier à un collègue, pas comme un romancier. Si tu ne peux pas transformer ta note en une recherche concrète dans une bibliothèque de sons, reformule-la.')
-  lines.push('**Interdit également** : réutiliser la même formule de justification pour plusieurs sons différents (par exemple "détail neutre sans portée dramatique" ou "comble un vide" employés deux fois). Sur un texte long, la tentation de recycler une tournure passe-partout pour les sons de remplissage augmente — résiste-y. Chaque note, même pour un son mineur, doit décrire une raison concrète et propre à ce moment précis du texte.')
-  lines.push('')
-  lines.push('Exemple correct : "Drone grave continu, sans attaque ni pulsation rythmique, texture granuleuse, pas un synthé propre. Plan intermédiaire, sous le bed portuaire. Traduit un malaise diffus dont la cause n\'est pas encore nommée."')
-  lines.push('Exemple incorrect, à ne jamais produire : "Texture de pressentiment qui monte avec la lenteur suspecte du navire."')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 6b — Variété et reprises ─────────────────────────────────────
-  lines.push('## Variété et reprises')
-  lines.push('')
-  lines.push('La redite d\'un même son est anti-immersive : ne réutilise jamais un son ou une ambiance par habitude ou par commodité ; en cas de doute, propose un son différent. Un son ne revient que lorsque cela sert l\'histoire (retour à un lieu, liant d\'une longue scène, écho d\'un moment passé…). Dans ce cas, ajoute `reprise` : une phrase qui dit pourquoi ce retour est voulu et où le son est apparu avant. Sinon, omets ce champ.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 7 — Densité et mixage par plans ──────────────────────────────
-  lines.push('## Densité et mixage par plans')
-  lines.push('')
-  lines.push('Il n\'y a pas de limite fixe au nombre de sons simultanés. La densité est un outil de rythme narratif — pas une contrainte technique.')
-  lines.push('')
-  lines.push('Pense chaque empilement de sons en plans perceptuels :')
-  lines.push('- **Premier plan** : ce que l\'oreille suit consciemment (un diégétique en séquence, une citation de leitmotiv, une musique qui monte)')
-  lines.push('- **Plan intermédiaire** : ce qui colore sans capter l\'attention (une atmosphère qui s\'intensifie, une musique en second plan)')
-  lines.push('- **Arrière-plan** : le sol constant (le bed)')
-  lines.push('')
-  lines.push('Un empilement fonctionne quand chaque son occupe un plan et un registre de fréquence différents — pas quand on entasse plusieurs sons au même plan.')
-  lines.push('Garde une vraie variation de densité dans le temps : scènes touffues (climax) et scènes très nues (silence, intimité) — l\'alternance elle-même rend l\'écoute captivante. Respiration obligatoire : 1–2 segments sans aucun son entre deux scènes distinctes, sauf raison narrative de les enchaîner sans coupure.')
-  lines.push('')
-  lines.push('**Champ `plan` obligatoire sur chaque bloc son** : "premier" (l\'oreille le suit consciemment), "intermediaire" (colore sans capter l\'attention), ou "arriere" (le sol constant). Deux sons au même plan et au même registre de fréquence risquent de se marcher dessus — vérifie-le avant de les superposer.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 6ter — Unités de temps ───────────────────────────────────────
-  lines.push('## Unités de temps — ne jamais confondre')
-  lines.push('')
-  lines.push('- `fadeIn` et `fadeOut` (au niveau du bloc son) sont exprimés en SECONDES. Exemple : `"fadeIn": 0.5` = un fondu d\'une demi-seconde. Une valeur à 2-3 chiffres pour ces deux champs est presque toujours une erreur.')
-  lines.push('- `fadeMs` (dans les `automationPoints` uniquement) est exprimé en MILLISECONDES. Exemple : `"fadeMs": 500` = une demi-seconde.')
-  lines.push('- Ne confonds jamais les deux unités.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 8 — Silence, hooks, rétention d'attention ────────────────────
-  lines.push('## Silence, hooks et rétention d\'attention')
-  lines.push('')
-  lines.push('Boîte à outils du monteur son 2026 — un répertoire de techniques parmi lesquelles choisir selon la scène, jamais une checklist à cocher systématiquement.')
-  lines.push('')
-  lines.push('**Silence actif** : baisser soudainement une ambiance et la remplacer par un design sonore ponctuel et minimal pendant la durée d\'une phrase importante, puis rebasculer.')
-  lines.push('**Rétention par manque** : suspendre un son attendu par le lecteur pour créer une tension d\'anticipation.')
-  lines.push('**Accroche d\'ouverture** : un micro-événement sonore dans les 1-2 premiers segments d\'une scène ou d\'un chapitre, avant que le texte n\'installe le décor.')
-  lines.push('**Asymétrie de densité** : alterner franchement scènes touffues et scènes nues plutôt que maintenir une densité moyenne constante.')
-  lines.push('**Interdits explicites, sauf justification narrative forte** : stingers d\'horreur génériques, whoosh systématique sur toute transition, crescendo prévisible sur toute montée de tension.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 9 — Transitions ───────────────────────────────────────────────
-  lines.push('## Transitions — boîte à outils de techniques variées')
-  lines.push('')
-  lines.push('Pour chaque rupture, choisis une technique et varie-la d\'un point de transition à l\'autre :')
-  lines.push('- **Crossfade tonal** : le bed/atmosphere sortant s\'éteint pendant que l\'entrant monte, sans son dédié.')
-  lines.push('- **Coupure sèche** : silence net, sans fondu — pour un choc ou une bascule brutale.')
-  lines.push('- **Pont par leitmotiv** : un fragment du thème d\'un personnage traverse la coupure.')
-  lines.push('- **Pré-lap diégétique** : un son propre à la scène suivante commence légèrement avant que le texte n\'y arrive.')
-  lines.push('- **Riser / whoosh / stinger** : toujours disponible, mais à utiliser avec parcimonie — jamais le choix par défaut.')
-  lines.push('')
-  lines.push('Une transition peut aussi faire durer un suspense, installer une ironie, ou marquer une respiration réflexive — pas seulement un changement de décor.')
-  lines.push('"Avec parcimonie" ne veut pas dire "jamais" : si aucune de tes transitions ne mérite un vrai bloc `layer: "transition"` sur toute l\'histoire, c\'est suspect — vérifie qu\'il n\'y a vraiment aucune rupture assez forte pour ça avant de t\'en passer entièrement.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 10 — Prompt Suno ──────────────────────────────────────────────
-  lines.push('## Prompt Suno pour les musiques originales')
-  lines.push('')
-  lines.push('Sur tout bloc `layer: "music"` où une musique composée sur mesure servirait mieux la scène qu\'un son de bibliothèque, ajoute un champ optionnel `sunoPrompt` : une chaîne prête à copier-coller dans Suno. Ajoute aussi un champ `sunoMode` : `"theme"` ou `"texture"` (voir ci-dessous) — il détermine comment le prompt doit être écrit.')
-  lines.push('')
-  lines.push('**Attention à un biais connu de Suno** : même quand on lui demande une simple ambiance, Suno a tendance à produire quelque chose de mélodique et de "chantonnable", parce qu\'il est majoritairement entraîné sur des morceaux avec un thème identifiable. Si tu veux une vraie texture (un tapis émotionnel, une matière sonore, un score hybride musique/sound-design comme certains films contemporains le font — l\'orchestre traité comme matière plutôt que comme mélodie), il faut le contrer explicitement dans le prompt, pas juste demander "ambiance".')
-  lines.push('')
-  lines.push('**Mode `"theme"`** — un motif mélodique identifiable, destiné à être reconnu et à revenir (leitmotiv) ou à porter une scène précise avec une vraie ligne mélodique (musique à l\'image marquante) :')
-  lines.push('- Structure en 5-8 descripteurs : genre/sous-genre d\'abord, puis instrument(s) principal(aux), mood, tempo (BPM), référence d\'époque/production.')
-  lines.push('- Précis comme un vrai brief d\'artiste : pas "piano triste" mais "piano solo mélancolique, notes espacées, léger bruit de mécanique, enregistrement intime".')
-  lines.push('')
-  lines.push('**Mode `"texture"`** — une ambiance, un contraste, un contrepoint qui ne doit surtout pas se remarquer comme "une musique" : pas de mélodie qui se retient, pas d\'instrument soliste qui prend le lead. Ajoute systématiquement :')
-  lines.push('- Des tags négatifs explicites : "no melody, no lead instrument, no hook, non-melodic, textural only".')
-  lines.push('- Des tags positifs orientés matière : "drone-based, granular texture, processed strings, sustained clusters, sound-design hybrid score, evolving texture rather than theme".')
-  lines.push('- Si l\'effet recherché mélange musique et SFX (comme un score de film qui traite bruitage et orchestre comme une seule matière), dis-le explicitement : "blended with sound-design elements, textural bed rather than a song".')
-  lines.push('')
-  lines.push('Longueur cible dans les deux modes : 150-300 caractères. Exclusions artistiques uniquement si elles découlent d\'une vraie intention pour CETTE œuvre — jamais par défaut. Le champ `note` du bloc explique toujours l\'intention dramatique, séparément du prompt Suno lui-même.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 11 — Pauses ───────────────────────────────────────────────────
-  lines.push('## Pauses — proposer de nouveaux points de rupture')
-  lines.push('')
-  lines.push('Au-delà des pauses déjà existantes dans le texte (signalées ci-dessous), tu peux proposer l\'insertion de NOUVELLES pauses, uniquement quand ton sound design l\'exige vraiment — jamais pour une raison purement narrative ou visuelle, qui reste la décision de l\'auteur.')
-  lines.push('')
-  lines.push('Utilise cette possibilité pour : ajouter du rythme et de la respiration, ménager un suspense, appuyer une bascule d\'humour ou d\'ironie, ouvrir un temps de réflexion après une phrase forte.')
-  lines.push('')
-  lines.push('Tu contrôles uniquement la durée (`durationMs`). La transition visuelle reste à la discrétion de l\'auteur — n\'en propose pas. En revanche, tout son que tu places sur cette pause doit systématiquement avoir un fadeIn et un fadeOut, jamais une coupure sèche — une pause n\'est pas nécessairement un silence, un son peut continuer ou se transformer pendant qu\'elle a lieu.')
-  lines.push('')
-  lines.push('Précise toujours l\'intention (`intention`) : rythme / suspense / humour / réflexion / bascule de mood / autre. Sois sélectif : chaque pause proposée doit être un vrai geste artistique, pas un tic.')
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  // ── SECTION 12 — Sons uploadés + vocabulaire ─────────────────────────────
-  lines.push('## Vocabulaire disponible — Keywords autorisés')
-  lines.push('')
-  lines.push('**RÈGLE ABSOLUE : chaque `keyword` doit être un mot de cette liste exactement. N\'utilise jamais le champ `soundId`.**')
-  lines.push('Tu n\'as aucune information sur les sons déjà présents dans la bibliothèque de l\'auteur — n\'en suppose jamais l\'existence, même si un nom te semble plausible. Décris toujours ton intention via `keyword` + `note` ; c\'est à l\'auteur de retrouver ou choisir le fichier exact ensuite.')
-  lines.push('Si aucun keyword ne correspond parfaitement au son idéal, utilise le plus proche et précise ce que tu voulais vraiment dans `note`.')
-  lines.push('')
-  Object.entries(CURATED_VOCABULARY).forEach(([group, words]) => {
-    lines.push(`**${group}** :`)
-    lines.push(words.join(', '))
-    lines.push('')
-  })
-
-  // ── SECTION 12b — Fiche de recherche ─────────────────────────────────────
-  lines.push('---')
-  lines.push('')
-  lines.push('## Fiche de recherche — pour chaque son (hors musique)')
-  lines.push('')
-  lines.push('L\'auteur ne retrouvera pas toujours le son exact dans sa bibliothèque : il le cherchera lui-même, dans sa banque de sons ou sur Internet (Freesound, YouTube). Pour chaque son, ajoute donc :')
-  lines.push('- `brief` : ce qu\'on doit ENTENDRE, en 1 à 2 phrases concrètes — source, texture, distance, intensité, évolution. Décris le son lui-même, jamais une ambiance abstraite ("tendu", "mystérieux" seuls sont interdits).')
-  lines.push('- `search` : tableau de 3 requêtes en anglais, de la plus précise à la plus large, prêtes à coller dans un moteur de recherche de sons (ex. ["rain on tin roof distant thunder night loop", "rain tin roof", "rain ambience"]).')
-  lines.push('- `alt` (facultatif) : UNE alternative réellement différente (autre source ou autre effet), avec son effet en quelques mots. Omets le champ s\'il n\'y en a pas de pertinente.')
-  lines.push('Le `keyword` reste obligatoire : il ne sert qu\'à préremplir automatiquement.')
-  lines.push('')
-
-  // ── SECTION 13 — Format JSON de sortie ───────────────────────────────────
-  lines.push('---')
-  lines.push('')
-  lines.push('## Format JSON de sortie — Strict')
-  lines.push('')
-  lines.push('La réponse contient, dans l\'ordre : le bloc `<script>`, PUIS la ligne `### PAUSES` suivie de son tableau JSON (TOUJOURS présent, `[]` si aucune proposition), PUIS la ligne `### SONS` suivie de son tableau JSON. Ces deux marqueurs texte permettent de vérifier immédiatement que rien n\'a été oublié.')
-  lines.push('')
-  lines.push('**### PAUSES**')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  {')
-  lines.push('    "afterSegment": 24,')
-  lines.push('    "durationMs": 1200,')
-  lines.push('    "intention": "suspense",')
-  lines.push('    "note": "Silence avant la révélation — laisse le lecteur suspendu une seconde."')
-  lines.push('  }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('**### SONS**')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  {')
-  lines.push('    "keyword": "footstep",')
-  lines.push('    "startSegment": 5,')
-  lines.push('    "endSegment": 11,')
-  lines.push('    "volume": 0.42,')
-  lines.push('    "loop": true,')
-  lines.push('    "loopCrossfade": "medium",')
-  lines.push('    "fadeIn": 1,')
-  lines.push('    "fadeOut": 1,')
-  lines.push('    "delay": 0,')
-  lines.push('    "delayTarget": null,')
-  lines.push('    "pan": 0,')
-  lines.push('    "panMode": "static",')
-  lines.push('    "automationPoints": [],')
-  lines.push('    "layer": "diegetic",')
-  lines.push('    "diegeticMode": "sequence",')
-  lines.push('    "leitmotiv": null,')
-  lines.push('    "type": "diegetique",')
-  lines.push('    "plan": "premier",')
-  lines.push('    "brief": "Pas d\'une seule personne sur du gravier humide, réguliers et lents, au premier plan, sans voix ni musique.",')
-  lines.push('    "search": ["single person walking wet gravel slow", "footsteps gravel", "walking on gravel"],')
-  lines.push('    "note": "Pas granuleux et régulier, sans percussion identifiable. Plan premier — accompagne la marche au premier plan sonore. Ancre le personnage dans l\'espace physique."')
-  lines.push('  },')
-  lines.push('  {')
-  lines.push('    "keyword": "piano",')
-  lines.push('    "startSegment": 5,')
-  lines.push('    "endSegment": 20,')
-  lines.push('    "volume": 0.32,')
-  lines.push('    "loop": true,')
-  lines.push('    "loopCrossfade": "long",')
-  lines.push('    "fadeIn": 6,')
-  lines.push('    "fadeOut": 8,')
-  lines.push('    "delay": 0,')
-  lines.push('    "delayTarget": null,')
-  lines.push('    "pan": 0,')
-  lines.push('    "panMode": "static",')
-  lines.push('    "automationPoints": [')
-  lines.push('      { "segment": 7, "volume": 0.10, "fadeMs": 2500 }')
-  lines.push('    ],')
-  lines.push('    "layer": "music",')
-  lines.push('    "leitmotiv": "thème d\'Elsa",')
-  lines.push('    "type": "musique",')
-  lines.push('    "plan": "intermediaire",')
-  lines.push('    "sunoMode": "theme",')
-  lines.push('    "sunoPrompt": "melancholic solo piano, sparse notes, intimate close-mic recording, soft room tone, minor key, slow tempo 60bpm, cinematic, no percussion",')
-  lines.push('    "note": "Piano solo, notes espacées, sans pédale de sustain longue. Plan intermédiaire, sous les dialogues, remonte en plan premier sur les descriptions intérieures. Porte l\'émotion d\'Elsa sans dépendre de sa présence physique dans la scène."')
-  lines.push('  }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('**Règles de production impératives :**')
-  lines.push('- Ordre toujours : `<script>`, JSON pauses, JSON sons — sans texte ni balises markdown autour des blocs JSON')
-  lines.push('- `loopCrossfade: "none"` sur tous les `loop: false` ; `"medium"` par défaut sur tous les `loop: true`')
-  lines.push('- `brief` et `search` obligatoires pour tout son hors musique ; `alt` et `reprise` facultatifs (champ omis s\'il est sans objet)')
-  lines.push('- `automationPoints: []` et `leitmotiv: null` si absents — ne jamais omettre ces champs')
-  lines.push('- `diegeticMode` obligatoire sur toute couche `"diegetic"` ("ponctuel" ou "sequence")')
-  lines.push('- `plan` obligatoire sur chaque bloc son ("premier" | "intermediaire" | "arriere")')
-  lines.push('- `sunoPrompt` et `sunoMode` uniquement sur les blocs `"music"`, et seulement quand une composition sur mesure sert mieux la scène — jamais systématique. `sunoMode` obligatoire dès que `sunoPrompt` est présent.')
-  lines.push('- Le silence est une décision artistique aussi forte qu\'un son')
-  lines.push('- Volumes de référence : bed 0.12–0.28 | atmosphere 0.10–0.22 | music 0.20–0.45 | diegetic ponctuel 0.55–0.82 | diegetic séquence 0.35–0.55 | transition 0.45–0.70')
-  lines.push('')
-  lines.push('---')
-  if (range) {
-    // Tranche : numérotation d'origine, contexte, sons déjà en place (utils/orchestrationRange.js)
-    lines.push(...rangePromptLines(segments, range, range.soundTracks, soundLibrary))
-  } else {
-  lines.push(`## Texte à orchestrer (${segments.length} segments)`)
-  lines.push('')
-  segments.forEach((seg, i) => {
-    const isChapter = seg && typeof seg === 'object' && seg.isChapter === true
-    const pauseMs = seg && typeof seg === 'object' && seg.pause != null ? seg.pause : null
-    if (pauseMs != null) {
-      lines.push(`[${i + 1}] ⏸ PAUSE existante — ${pauseMs}ms — un blocson peut y être placé ou prolongé`)
-      return
-    }
-    const text = getSegmentText(seg).trim()
-    if (text) lines.push(`[${i + 1}]${isChapter ? ' (chapitre)' : ''} ${text}`)
-  })
-  }
-  lines.push('')
-  lines.push('---')
-  lines.push('Commence par le bloc `<script>`, puis `### PAUSES` avec son tableau JSON (même vide), puis `### SONS` avec son tableau JSON. Rien d\'autre.')
-  return lines.join('\n')
-}
-// ─────────────────────────────────────────────────────────────────────────────
-// RECHERCHE AMÉLIORÉE pour le diagnostic import
-// Utilise filterAndScoreSounds au lieu du simple .includes()
-// ─────────────────────────────────────────────────────────────────────────────
-function findSoundsByKeyword(keyword, soundLibrary, memo = null) {
-  if (!keyword) return []
-  // Même mot-clé dans la même analyse : même résultat, on ne le recalcule pas (17/11/2026).
-  if (memo && memo.has(keyword)) return memo.get(keyword)
-  // Utilise le moteur enrichi (synonymes FR↔EN, virtual field, etc.), par un index préparé une
-  // fois par bibliothèque : mêmes sons, même ordre que filterAndScoreSounds, beaucoup plus vite.
-  const results = filterAndScoreIndexed(getSearchIndex(soundLibrary), keyword)
-  const top = results.slice(0, 20) // limiter pour les perfs
-  if (memo) memo.set(keyword, top)
-  return top
+// Prompt : utils/orchestrationPrompt.js. Signature gardée pour les appels et les tests existants.
+export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range = null, vfxTracks = []) {
+  return buildOrchestrationPrompt(segments, { work: workInfo || {}, range, soundLibrary, vfxTracks })
 }
 
 function findSoundById(soundId, soundLibrary) {
@@ -564,47 +21,16 @@ function findSoundById(soundId, soundLibrary) {
   return soundLibrary.find(s => s.id === soundId) || null
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// EXTRACTION DES BLOCS JSON — le nouveau format retourne 2 tableaux
-// (pauses proposées, puis sons). On les extrait par comptage de crochets,
-// en ignorant tout le texte autour (bloc <script>, prose, balises ```json).
-// ─────────────────────────────────────────────────────────────────────────────
-function extractJsonBlocks(rawText) {
-  let cleaned = rawText.replace(/<script>[\s\S]*?<\/script>/gi, '')
-  cleaned = cleaned.replace(/```json/gi, '').replace(/```/g, '')
-  const arrays = []
-  let i = 0
-  while (i < cleaned.length) {
-    if (cleaned[i] === '[') {
-      let depth = 0
-      let start = i
-      let closed = false
-      for (let j = i; j < cleaned.length; j++) {
-        if (cleaned[j] === '[') depth++
-        if (cleaned[j] === ']') depth--
-        if (depth === 0) {
-          const candidate = cleaned.slice(start, j + 1)
-          try {
-            arrays.push(JSON.parse(candidate))
-          } catch (e) {
-            // pas un JSON valide à cette position, on ignore
-          }
-          i = j + 1
-          closed = true
-          break
-        }
-      }
-      if (!closed) break // crochets non équilibrés jusqu'à la fin, on arrête
-    } else {
-      i++
-    }
-  }
-  return arrays
-}
-
-function pickRandom(arr) {
-  if (!arr || arr.length === 0) return null
-  return arr[Math.floor(Math.random() * arr.length)]
+// Choix du son à l'import (étape 3a, 24/12/2026) : le mieux classé pour les requêtes de la fiche
+// (avant : tiré au hasard parmi 20 résultats du mot-clé). Un son déjà en ligne est préféré s'il
+// est dans les trois premiers et presque aussi bien noté : il s'entend tout de suite.
+function chooseSound(block, soundLibrary) {
+  const queries = [...(Array.isArray(block.search) ? block.search : [block.search]), block.keyword]
+    .filter((q) => typeof q === 'string' && q.trim() !== '')
+  const long = Boolean(block.loop) || block.diegeticMode === 'sequence'
+  const ranked = rankWithScores(getSearchIndex(soundLibrary), queries, { long, limit: 3 })
+  const online = ranked.find(({ s, v }) => s.url && s.url.startsWith('http') && v >= 0.8 * ranked[0].v)
+  return { best: ranked.map(({ s }) => s), online: online?.s || null }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -619,6 +45,7 @@ function OrchestrationPanel({
   onSegmentsChange,
   onSaveToHistory,
   workInfo,
+  vfxTracks,
 }) {
   const [exportText, setExportText] = useState('')
   const [importJson, setImportJson] = useState('')
@@ -650,8 +77,8 @@ function OrchestrationPanel({
 
     const isRange = rangeMode === 'range'
     const text = isRange
-      ? buildExportPrompt(segments, soundLibrary, workInfo, { from: rangeFrom, to: rangeTo, soundTracks })
-      : buildExportPrompt(segments, soundLibrary, workInfo)
+      ? buildExportPrompt(segments, soundLibrary, workInfo, { from: rangeFrom, to: rangeTo, soundTracks }, vfxTracks)
+      : buildExportPrompt(segments, soundLibrary, workInfo, null, vfxTracks)
     setExportText(text)
     setGeneratedRange(isRange
       ? { from: rangeFrom, to: rangeTo, fingerprint: rangeFingerprint(segments, { from: rangeFrom, to: rangeTo }), at: new Date() }
@@ -671,7 +98,7 @@ function OrchestrationPanel({
       setCopyStatus('copied')
       setTimeout(() => setCopyStatus('idle'), 2500)
     })
-  }, [segments, soundLibrary, workInfo, rangeMode, rangeFrom, rangeTo, soundTracks])
+  }, [segments, soundLibrary, workInfo, rangeMode, rangeFrom, rangeTo, soundTracks, vfxTracks])
 
   // ── Diagnostic ───────────────────────────────────────────────────────────
   const handleDiagnose = useCallback(() => {
@@ -690,7 +117,7 @@ function OrchestrationPanel({
       setImportError('Colle le JSON de Claude ici.')
       return
     }
-    const arrays = extractJsonBlocks(importJson)
+    const arrays = jsonArrays(cleanReply(importJson))
     let pausesRaw = []
     let soundsRaw = []
     if (arrays.length >= 2) {
@@ -732,7 +159,6 @@ function OrchestrationPanel({
     const found = []
     const missing = []
     const outOfRange = []
-    const keywordMemo = new Map()
     soundsRaw.forEach((block, idx) => {
       // Tranche : un bloc qui sort de la tranche (contexte compris) n'est pas appliqué.
       if (generatedRange && !blockInRange(block, generatedRange)) {
@@ -767,37 +193,23 @@ function OrchestrationPanel({
         }
         return
       }
-      if (!block.keyword) {
-        missing.push({ index: idx, keyword: '(manquant)', reason: 'Pas de champ keyword ni soundId', type: block.type, block })
+      const name = block.keyword || (Array.isArray(block.search) ? block.search[block.search.length - 1] : block.search)
+      if (!name) {
+        missing.push({ index: idx, keyword: '(manquant)', reason: 'Ni mot-clé ni requête', type: block.type, block })
         return
       }
-      const matches = findSoundsByKeyword(block.keyword, soundLibrary, keywordMemo)
-      const uploaded = matches.filter(s => s.url && s.url.startsWith('http'))
-      if (matches.length === 0) {
-        missing.push({
-          index: idx,
-          keyword: block.keyword,
-          reason: 'Aucun son trouvé pour ce keyword (même avec synonymes)',
-          type: block.type,
-          block,
-        })
-      } else if (uploaded.length === 0) {
-        missing.push({
-          index: idx,
-          keyword: block.keyword,
-          reason: `${matches.length} son(s) trouvé(s) mais aucun uploadé sur Supabase`,
-          candidates: matches.slice(0, 3).map(s => s.label),
-          type: block.type,
-          ghostSound: pickRandom(matches),
-          block,
-        })
+      const { best, online } = chooseSound(block, soundLibrary)
+      if (online) {
+        found.push({ index: idx, keyword: name, sound: online, block, type: block.type })
       } else {
-        found.push({
+        missing.push({
           index: idx,
-          keyword: block.keyword,
-          sound: pickRandom(uploaded),
-          block,
+          keyword: name,
+          reason: best.length ? 'Pas encore en ligne' : 'Aucun son trouvé dans la bibliothèque',
+          candidates: best.map(s => s.label),
           type: block.type,
+          ghostSound: best[0] || null,
+          block,
         })
       }
     })
@@ -1094,7 +506,7 @@ function OrchestrationPanel({
       <div style={s.box}>
         <div style={s.label}>
           <strong style={s.labelStrong}>Étape 1</strong> — Exporte le prompt complet et colle-le directement dans une nouvelle conversation Claude.
-          Le prompt contient déjà toutes les instructions + le vocabulaire + le texte.
+          Il contient les consignes, les jeux et effets déjà posés, le plan de la mise en forme et le texte.
         </div>
         <OrchestrationRangePicker
           segments={segments}
@@ -1262,7 +674,7 @@ function OrchestrationPanel({
             {/* Sons manquants */}
             {diagnosis.missing.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
-                <div style={s.diagTitle('warn')}>⚠ {diagnosis.missing.length} bloc(s) avec problème</div>
+                <div style={s.diagTitle('warn')}>○ {diagnosis.missing.length} bloc(s) dont le son est à mettre en ligne ou à trouver</div>
                 {diagnosis.missing.map((item, i) => (
                   <div key={i} style={{ ...s.diagItem, marginBottom: '0.5rem' }}>
                     <strong style={{ color: 'rgba(255,255,255,0.7)' }}>
@@ -1273,7 +685,7 @@ function OrchestrationPanel({
                     {item.candidates?.length > 0 && (
                       <>
                         <br />
-                        <span style={{ opacity: 0.6 }}>Sons à uploader : {item.candidates.join(', ')}</span>
+                        <span style={{ opacity: 0.6 }}>Proposés : {item.candidates.join(' · ')}</span>
                       </>
                     )}
                     {item.ghostSound && (
@@ -1286,7 +698,7 @@ function OrchestrationPanel({
                 ))}
                 {diagnosis.missing.some(m => m.candidates) && (
                   <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'rgba(255,193,7,0.7)', fontStyle: 'italic' }}>
-                    → Uploade ces sons via le sélecteur, puis relance l'analyse.
+                    → Applique, puis ouvre chaque bloc grisé dans la timeline : écoute, et « Prendre ».
                   </div>
                 )}
               </div>

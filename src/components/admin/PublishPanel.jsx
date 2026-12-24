@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import PublishAnimation from './PublishAnimation'
 import { stripOrchestrationAids } from '../../utils/orchestrationAids'
+import { stripScenePlan } from '../../utils/scenePlan'
 import PublishHistoryPanel from './PublishHistoryPanel'
 
 function PublishPanel({
@@ -183,7 +184,7 @@ function PublishPanel({
           ...(part.seuil?.length > 0 ? { seuil: part.seuil } : {}),
           ...(part.masterVolume != null && part.masterVolume !== 1.0 ? { masterVolume: part.masterVolume } : {}),
           sounds:      partUsedSounds,
-          segments:    partSegmentsWithAudio,
+          segments:    stripScenePlan(partSegmentsWithAudio),
           soundTracks: stripOrchestrationAids(part.soundTracks || []),
           vfxTracks:   part.vfxTracks   || [],
         }
@@ -218,7 +219,7 @@ function PublishPanel({
       ...(seuil?.length > 0 ? { seuil } : {}),
       ...(masterVolume !== 1.0 ? { masterVolume } : {}),
       sounds:      usedSounds,
-      segments:    segmentsWithAudio,
+      segments:    stripScenePlan(segmentsWithAudio),
       soundTracks: stripOrchestrationAids(soundTracks),
       vfxTracks:   vfxTracks || [],
     }

@@ -26,7 +26,7 @@ describe('« Changer le son » : recherches proposées', () => {
 
 describe('candidats classés', () => {
   it('fusionne les recherches et garde une variante par famille de fichiers', () => {
-    const ids = rankCandidates(index, ['airlock door open', 'door open']).map((s) => s.id)
+    const ids = rankCandidates(index, ['airlock door open', 'airlock open']).map((s) => s.id)
     expect(ids[0]).toBe('a1')
     expect(ids).not.toContain('a2')
     expect(ids).toContain('d1')
@@ -38,6 +38,22 @@ describe('candidats classés', () => {
   it('n\'inclut pas le son déjà en place ; rien sans recherche', () => {
     expect(rankCandidates(index, ['airlock door open'], { exclude: 'a1' }).map((s) => s.id)).not.toContain('a1')
     expect(rankCandidates(index, [])).toEqual([])
+  })
+})
+
+describe('les mots rares comptent plus que les mots courants (étape 3a)', () => {
+  const many = [
+    S('baby', 'Baby Coo Happy 01', 6),
+    ...Array.from({ length: 40 }, (_, i) => S(`c${i}`, `Trunk Soft Close ${'abcdefghijklmnopqrstuvwxyzabcdefghijklmnop'[i]}${i % 7}x`, 8)),
+    S('fr', 'Rain On Roof 01', 60, 'steady rain'),
+  ]
+  const ix = buildSearchIndex(many)
+  it('« baby cooing sleepy soft close » trouve le bébé, pas un coffre qui se ferme', () => {
+    expect(rankCandidates(ix, ['baby cooing sleepy soft close', 'baby coo', 'baby'])[0].id).toBe('baby')
+    expect(rankCandidates(ix, ['baby cooing sleepy soft close'])[0].id).toBe('baby')
+  })
+  it('une recherche en français passe toujours par les synonymes', () => {
+    expect(rankCandidates(ix, ['pluie'])[0].id).toBe('fr')
   })
 })
 

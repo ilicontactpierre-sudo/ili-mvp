@@ -1,33 +1,61 @@
 import { describe, it, expect } from 'vitest'
 import { buildFormattingExportPrompt } from './formattingPrompt.js'
+import { INLINE_FUNCTIONS } from './inlineFunctions.jsx'
+import { VFX_TYPES } from '../components/admin/constants.js'
+import { AMBIANCE_TYPES } from './ambianceTracks.js'
 
-const segments = [{ text: 'Un.' }, { text: 'Deux.', isChapter: true }, { text: '', pause: 800 }, { text: 'Trois.' }]
-const p = buildFormattingExportPrompt(segments)
+const segments = [
+  { text: 'Un.' }, { text: 'Deux.', isChapter: true }, { text: '', pause: 800 },
+  { text: '', gameMode: { type: 'code', answer: '1234' } }, { text: '</couleur:#fff0c7|Trois/>.' }, { text: '' },
+]
+const p = buildFormattingExportPrompt(segments, { work: { genre: 'Nouvelle', mood: ['Tendre', 'Noir'] } })
 
-describe('prompt de mise en forme — consignes corrigées (étape 1, 10/12/2026)', () => {
-  it('le formatage simple vise le segment entier', () => {
-    expect(p).toContain('s\'applique au segment ENTIER, jamais à un seul mot')
-    expect(p).not.toContain('un mot/groupe qui porte le poids de la phrase')
+describe('prompt de mise en forme (étape 3a)', () => {
+  it('décrit toutes les fonctions du texte, sauf « lire » (exclue exprès)', () => {
+    Object.keys(INLINE_FUNCTIONS).filter((n) => n !== 'lire').forEach((n) => expect(p, n).toMatch(new RegExp(`\\b${n}\\b`)))
+    expect(p).not.toMatch(/^- lire/m)
   })
-  it('les intensités de tremble et glitch sont listées', () => {
-    expect(p).toContain('| tremble | intensité(faible/moyen/fort) |')
-    expect(p).toContain('| glitch | intensité(faible/moyen/fort);mode(loop/once) |')
+  it('décrit tous les effets et toutes les ambiances, avec leurs vrais modes', () => {
+    Object.entries(VFX_TYPES).filter(([t]) => p.includes(`- ${t} (`)).forEach(([t, def]) => {
+      const line = p.split('\n').find((l) => l.startsWith(`- ${t} (`))
+      ;(def.modes || []).filter(Boolean).forEach((m) => expect(line, `${t} ${m}`).toContain(m))
+    })
+    AMBIANCE_TYPES.forEach((t) => expect(p, t).toContain(`- ${t} (`))
+    ;['shake', 'typewriter', 'erased', 'glitch', 'static', 'flash', 'flicker', 'tremble'].forEach((t) => expect(p, t).toContain(`- ${t} (`))
   })
-  it('censure enveloppe le texte caché', () => {
-    expect(p).toContain('</censure|texte caché/>')
+  it('aucun quota, et une scène peut rester nue', () => {
+    expect(p).toContain('Aucun quota')
+    expect(p).toContain('Une scène peut rester nue')
+    expect(p).not.toMatch(/tous les \d+ (à \d+ )?segments/)
   })
-  it('plus de transition blur, plus de glitch en mode « moyen »', () => {
+  it('le style vise le segment entier ; le texte de l\'auteur est intouchable', () => {
+    expect(p).toContain('S\'applique à tout le segment, jamais à un mot')
+    expect(p).toContain('tu ne changes, ne corriges et ne retires aucun mot')
+  })
+  it('« Moins d\'effets » : le sens ne repose pas sur eux seuls ; pas de transition blur', () => {
+    expect(p).toContain('le sens ne doit jamais reposer sur eux seuls')
     expect(p).not.toMatch(/blur/)
-    expect(p).not.toContain('"type": "glitch", "mode": "moyen"')
   })
-  it('« Moins d\'effets » est expliqué', () => {
-    expect(p).toContain('« Moins d\'effets »')
-    expect(p).toContain('ne doit donc JAMAIS reposer sur ces effets seuls')
-  })
-  it('le texte reste numéroté comme avant (chapitre, pause)', () => {
+  it('les jeux déjà posés sont visibles, le texte garde ses balises et ses numéros', () => {
     expect(p).toContain('[1] Un.')
     expect(p).toContain('[2] (chapitre) Deux.')
-    expect(p).toContain('[3] ⏸ PAUSE existante — 800ms')
-    expect(p).toContain('[4] Trois.')
+    expect(p).toContain('[3] ⏸ PAUSE 800 ms')
+    expect(p).toContain('[4] 🎮 JEU : digicode')
+    expect(p).toContain('[5] </couleur:#fff0c7|Trois/>.')
+    expect(p).not.toContain('[6]')
+    expect(p).not.toContain('1234')
+  })
+  it('demande les cinq parties, dont les jeux et le plan pour le son', () => {
+    ;['### SEGMENTS_MODIFIES', '### PAUSES', '### VFX_TEXTE', '### JEUX', '### PLAN'].reduce((from, t) => {
+      const at = p.indexOf(`\n${t}\n`)
+      expect(at, t).toBeGreaterThan(from)
+      return at
+    }, 0)
+  })
+  it('l\'œuvre et les envies de l\'auteur n\'apparaissent que si elles sont remplies', () => {
+    expect(p).toContain('- Humeur : Tendre, Noir')
+    expect(p).not.toContain('Ce que veut l\'auteur')
+    expect(buildFormattingExportPrompt(segments)).not.toContain('## L\'œuvre')
+    expect(buildFormattingExportPrompt(segments, { author: ['Jamais de flash.'] })).toContain('- Jamais de flash.')
   })
 })

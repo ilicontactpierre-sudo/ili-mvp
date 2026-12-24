@@ -64,7 +64,7 @@ describe('branchement (gardes)', () => {
   })
   it('la fiche de l\'œuvre est transmise de l\'admin jusqu\'au prompt', () => {
     expect(fs.readFileSync('src/pages/AdminPage.jsx', 'utf8')).toContain('workInfo={{ genre: storyGenre, mood: storyMood }}')
-    expect(fs.readFileSync('src/components/admin/OrchestrationPanel.jsx', 'utf8')).toContain('buildExportPrompt(segments, soundLibrary, workInfo)')
+    expect(fs.readFileSync('src/components/admin/OrchestrationPanel.jsx', 'utf8')).toContain('buildExportPrompt(segments, soundLibrary, workInfo, null, vfxTracks)')
   })
   it('l\'application range les fiches dans le bloc créé', () => {
     expect(fs.readFileSync('src/components/admin/OrchestrationPanel.jsx', 'utf8')).toContain('...readOrchestrationAids(block),')

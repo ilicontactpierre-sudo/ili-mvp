@@ -2997,6 +2997,7 @@ function AdminPage() {
               segments={activeSegments}
               onSegmentsChange={setActiveSegments}
               onSaveToHistory={() => saveToHistory(segments, soundTracks, vfxTracks)}
+              workInfo={{ genre: storyGenre, mood: storyMood }}
             />
           )}
           {/* 5. OrchestrationPanel */}
@@ -3007,6 +3008,7 @@ function AdminPage() {
               soundLibrary={soundLibrary}
               soundLibraryReady={soundLibraryReady}
               workInfo={{ genre: storyGenre, mood: storyMood }}
+              vfxTracks={activeVfxTracks}
               soundTracks={activeSoundTracks}
               onSoundTracksChange={setActiveSoundTracks}
               onSegmentsChange={setActiveSegments}

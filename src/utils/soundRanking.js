@@ -1,7 +1,8 @@
 // « Changer le son » (étape 2b, 18/12/2026) : candidats classés, mots-clés, prompt de création.
 // Le classement reprend la recherche améliorée de l'essai à l'aveugle (manche 1, 10/12/2026) :
 // 11 moments servis sur 22, contre 5 pour la recherche par mot-clé seul.
-import { filterAndScoreIndexed } from './soundSearch.js'
+import { filterAndScoreIndexed, filterAndScoreSounds } from './soundSearch.js'
+import { getRareIndex, rareScores } from './rareWords.js'
 
 const hasText = (v) => typeof v === 'string' && v.trim() !== ''
 
@@ -34,39 +35,60 @@ export const wantsLongSound = (track) => Boolean(track?.loop)
 export const LANGUAGE = /\b(german|english|french|spanish|spoken|speech|talk(ing)?|voice|announcer)\b/
 export const VOICE_WANTED = /voice|speech|talk|laugh|babble|crowd|cough|breath|sigh|yawn/
 
-// Candidats classés : fusion des recherches (la 1re pèse le plus), durée adaptée au rôle,
-// pas de langue parlée si on n'en cherche pas, une seule variante par famille de fichiers.
-export function rankCandidates(index, queries, { long = false, limit = 8, exclude = null } = {}) {
+// Candidats classés (étape 3a, 24/12/2026) : les mots rares d'abord (rareWords.js), puis la
+// recherche habituelle (synonymes, catégories) sur les meilleurs. Durée adaptée au rôle, pas de
+// langue parlée si on n'en cherche pas, une seule variante par famille de fichiers.
+// Mesuré sur les 93 fiches de l'essai 1 : un titre plausible dans les 3 premiers pour 81 fiches,
+// contre 70 avant ; les bons sons de l'essai à l'aveugle restent trouvés (19 sur 24), et les sons
+// notés 0 remontent moitié moins (7 contre 13).
+const RARE_WEIGHT = [1, 0.9, 0.7, 0.4, 0.3]
+const USUAL_WEIGHT = [1, 0.8, 0.6, 0.5, 0.4]
+const KEEP = 400
+const at = (list, i) => list[Math.min(i, list.length - 1)]
+
+function durationFit(d, long) {
+  if (long) return d >= 30 ? 1 : d >= 15 ? 0.85 : d >= 6 ? 0.6 : 0.3
+  return d === 0 ? 0.8 : d <= 15 ? 1 : d <= 60 ? 0.8 : 0.4
+}
+
+export const rankCandidates = (index, queries, options) => rankWithScores(index, queries, options).map(({ s }) => s)
+
+// Même classement, avec les notes : [{ s, v }].
+export function rankWithScores(index, queries, { long = false, limit = 8, exclude = null } = {}) {
   const qs = (queries || []).filter(hasText)
   if (!index || !qs.length) return []
-  const weights = [1, 0.8, 0.6, 0.5, 0.4]
-  const acc = new Map()
+  const { sounds } = index
+  const rare = getRareIndex(sounds)
+  const byRank = new Map()
+  qs.forEach((q, qi) => rareScores(rare, q).forEach((v, i) => byRank.set(i, (byRank.get(i) || 0) + at(RARE_WEIGHT, qi) * v)))
+  const acc = new Map([...byRank].sort((a, b) => b[1] - a[1]).slice(0, KEEP).map(([i, v]) => [sounds[i], v]))
+  // Une recherche tapée (souvent un mot, parfois en français), ou des mots absents des titres :
+  // la recherche habituelle parcourt toute la bibliothèque. Sinon, seulement les meilleurs.
+  const whole = qs.length === 1 || acc.size < 50
+  const shortlist = [...acc.keys()]
   qs.forEach((q, qi) => {
-    const w = weights[Math.min(qi, weights.length - 1)]
-    filterAndScoreIndexed(index, q).slice(0, 200).forEach((s, rank) => {
-      const e = acc.get(s.id) || { s, v: 0 }
-      e.v += w / (10 + rank)
-      acc.set(s.id, e)
-    })
+    const found = whole ? filterAndScoreIndexed(index, q) : filterAndScoreSounds(shortlist, q)
+    found.slice(0, 200).forEach((s, rank) => acc.set(s, (acc.get(s) || 0) + (4 * at(USUAL_WEIGHT, qi)) / (10 + rank)))
   })
   const voice = VOICE_WANTED.test(qs.join(' ').toLowerCase())
+  const cartoon = /cartoon|toy\b/i.test(qs.join(' '))
   const fit = (s) => {
-    const d = s.duration || 0
-    let k = long ? (d >= 30 ? 1 : d >= 15 ? 0.8 : d >= 6 ? 0.5 : 0.25) : (d === 0 ? 0.8 : d <= 8 ? 1 : d <= 60 ? 0.75 : 0.4)
+    let k = durationFit(s.duration || 0, long)
     const text = `${s.label || ''} ${s.description || ''}`.toLowerCase()
     if (!voice && LANGUAGE.test(text)) k *= 0.4
+    if (!cartoon && /cartoon|toy\b/.test(text)) k *= 0.5
     return k
   }
   const family = (s) => String(s.label || s.id).toLowerCase().replace(/\b\d+\b/g, '').replace(/\s+/g, ' ').trim()
-  const ranked = [...acc.values()].map((e) => ({ s: e.s, v: e.v * fit(e.s) })).sort((a, b) => b.v - a.v)
+  const ranked = [...acc].map(([s, v]) => ({ s, v: v * fit(s) })).sort((a, b) => b.v - a.v)
   const out = []
   const seen = new Set()
-  for (const { s } of ranked) {
+  for (const { s, v } of ranked) {
     if (exclude && s.id === exclude) continue
     const f = family(s)
     if (seen.has(f)) continue
     seen.add(f)
-    out.push(s)
+    out.push({ s, v })
     if (out.length >= limit) break
   }
   return out

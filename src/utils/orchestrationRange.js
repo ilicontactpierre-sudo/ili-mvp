@@ -188,13 +188,8 @@ export function pauseInRange(afterSegment, { from, to }) {
 }
 
 // ── Fin du prompt pour une tranche ─────────────────────────────────────────
-// Remplace, dans buildExportPrompt, la partie « ## Texte à orchestrer » quand une tranche est choisie.
-// Les lignes de texte gardent exactement le format du prompt complet (même numéro, même « (chapitre) »).
-const segText = (seg) => {
-  if (typeof seg === 'string') return seg
-  if (seg && typeof seg.text === 'string') return seg.text
-  return ''
-}
+// Remplace, dans le prompt d'orchestration, la partie « ## Le texte » quand une tranche est choisie.
+// `line` rend chaque segment exactement comme le prompt complet (utils/promptParts.js).
 const describeBlock = (b) => {
   const parts = [b.span]
   if (typeof b.volume === 'number') parts.push(`volume ${Math.round(b.volume * 100) / 100}`)
@@ -202,7 +197,7 @@ const describeBlock = (b) => {
   if (b.muted) parts.push('coupé')
   return `${b.layer ? b.layer + ' ' : ''}« ${b.label} » — ${parts.join(', ')}`
 }
-export function rangePromptLines(segments, range, soundTracks, soundLibrary) {
+export function rangePromptLines(segments, range, soundTracks, soundLibrary, line) {
   const total = (segments || []).length
   const { from, to } = clampRange(range.from, range.to, total)
   const { ctxFrom, ctxTo } = contextBounds({ from, to }, total)
@@ -226,23 +221,14 @@ export function rangePromptLines(segments, range, soundTracks, soundLibrary) {
   L.push('Sons déjà utilisés dans l\'histoire (évite de les répéter ; une reprise se justifie dans `reprise`) :')
   L.push(sum.used.length ? sum.used.map((u) => `${u.label} (${u.places.join(', ')})`).join(' · ') : 'aucun')
   L.push('')
-  L.push('---')
-  L.push(`## Texte à orchestrer (segments ${from} à ${to}, avec ${from - ctxFrom} + ${ctxTo - to} segments de contexte)`)
+  L.push(`## Le texte (segments ${from} à ${to}, avec ${from - ctxFrom} + ${ctxTo - to} segments de contexte)`)
   L.push('')
   for (let i = ctxFrom - 1; i < ctxTo; i++) {
     const seg = segments[i]
     const ctx = i + 1 < from || i + 1 > to
     const tag = ctx ? ' (contexte)' : ''
-    const isChapter = seg && typeof seg === 'object' && seg.isChapter === true
-    const pauseMs = seg && typeof seg === 'object' && seg.pause != null ? seg.pause : null
-    if (pauseMs != null) {
-      L.push(ctx
-        ? `[${i + 1}]${tag} ⏸ PAUSE existante — ${pauseMs}ms`
-        : `[${i + 1}] ⏸ PAUSE existante — ${pauseMs}ms — un blocson peut y être placé ou prolongé`)
-      continue
-    }
-    const text = segText(seg).trim()
-    if (text) L.push(`[${i + 1}]${tag}${isChapter ? ' (chapitre)' : ''} ${text}`)
+    const text = line(seg, i, tag)
+    if (text) L.push(text)
   }
   return L
 }

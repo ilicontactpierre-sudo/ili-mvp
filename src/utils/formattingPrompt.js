@@ -1,196 +1,104 @@
-// ─────────────────────────────────────────────────────────────────────────────
-// Prompt de mise en forme automatique, sorti de FormattingPanel.jsx (étape 1
-// du chantier « qualité des prompts », 10/12/2026) pour être testé seul.
-// GÉNÉRATEUR DE PROMPT COMPLET — mise en forme (fonctions inline, formatage,
-// pauses, VFX texte proposés). Même principe que buildExportPrompt dans
-// OrchestrationPanel.jsx : le prompt est intégré à l'export.
-// ─────────────────────────────────────────────────────────────────────────────
-export function buildFormattingExportPrompt(segments) {
-  const getSegmentText = (seg) => {
-    if (typeof seg === 'string') return seg
-    if (seg && typeof seg.text === 'string') return seg.text
-    return ''
-  }
-  const lines = []
-  lines.push('# MISE EN FORME NARRATIVE ILi — Instructions pour Claude')
-  lines.push('')
-  lines.push('Tu es l\'assistant de mise en forme narrative de ILi, une application de lecture immersive.')
-  lines.push('')
-  lines.push('CONTEXTE — Comment ILi affiche le texte :')
-  lines.push('Le lecteur voit un seul segment net à la fois (le "focus"), les segments')
-  lines.push('voisins sont flous en arrière-plan. La mise en forme que tu proposes ne')
-  lines.push('s\'active QUE quand un segment est en focus.')
-  lines.push('')
-  lines.push('Le texte ci-dessous est numéroté par position : [12] désigne le 12e')
-  lines.push('segment affiché, pas un identifiant technique. Réfère-toi TOUJOURS à ce')
-  lines.push('numéro dans ta réponse, jamais à autre chose.')
-  lines.push('')
-  lines.push('TA TÂCHE :')
-  lines.push('On te donne une liste de segments déjà découpés (texte figé, ne jamais le')
-  lines.push('réécrire). Tu dois enrichir CERTAINS d\'entre eux avec :')
-  lines.push('1. Des fonctions inline (tags dans le texte)')
-  lines.push('2. Du formatage simple (gras/italique/souligné/police)')
-  lines.push('3. Des pauses à insérer entre deux segments, avec leur transition visuelle')
-  lines.push('Tu proposeras SÉPARÉMENT (sans les appliquer au texte) :')
-  lines.push('4. Des VFX "texte" à valider par l\'auteur')
-  lines.push('5. RIEN sur les images pour l\'instant — ne fais AUCUNE suggestion d\'image,')
-  lines.push('   cette fonctionnalité n\'est pas encore prête.')
-  lines.push('')
-  lines.push('RÈGLE ABSOLUE — PRÉSERVATION DU TEXTE :')
-  lines.push('Le texte narratif original ne doit JAMAIS être reformulé, corrigé,')
-  lines.push('raccourci ou paraphrasé. Tu as le droit d\'insérer des tags autour de')
-  lines.push('portions de texte, rien d\'autre. En cas de doute sur l\'orthographe ou la')
-  lines.push('ponctuation d\'origine, tu la recopies TELLE QUELLE, même si elle te semble')
-  lines.push('inhabituelle (vieux français, tournures d\'époque).')
-  lines.push('')
-  lines.push('RÈGLE ABSOLUE — MODÉRATION :')
-  lines.push('La plupart des segments ne doivent recevoir AUCUN effet. Un effet visible')
-  lines.push('partout n\'a plus de sens et fatigue le lecteur. Vise un effet toutes les')
-  lines.push('8 à 15 segments environ, réservé aux moments qui le méritent vraiment')
-  lines.push('(bascule émotionnelle, révélation, accélération, respiration).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('1. FONCTIONS INLINE — syntaxe et catalogue')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Syntaxe :')
-  lines.push('  Enveloppe : </nom:arg1;arg2|texte enveloppé/>')
-  lines.push('  Autonome  : </nom:arg1;arg2/>')
-  lines.push('')
-  lines.push('RÈGLES TECHNIQUES STRICTES (violation = segment cassé à l\'affichage) :')
-  lines.push('- JAMAIS deux tags imbriqués l\'un dans l\'autre')
-  lines.push('  (interdit : </pulse:moyen;normal|</couleur:#fff|texte/>/>)')
-  lines.push('- Un seul tag actif par portion de texte donnée')
-  lines.push('- N\'enveloppe JAMAIS une portion de texte contenant déjà | ; ou >')
-  lines.push('- N\'enveloppe jamais un segment en entier avec un effet fort (glitch,')
-  lines.push('  pulse) — cible 1 à 6 mots précis, jamais toute la phrase')
-  lines.push('')
-  lines.push('Catalogue :')
-  lines.push('| Tag | Params | Effet | Bon usage |')
-  lines.push('|---|---|---|---|')
-  lines.push('| pulse | intensité(faible/moyen/fort);vitesse(lent/normal/rapide) | Le texte "respire" | Un mot chargé d\'urgence ou de tension contenue |')
-  lines.push('| couleur | hex | Colore le texte, s\'adapte au thème clair/sombre | Souligner un nom, un objet clé, une émotion |')
-  lines.push('| apparition | délai_ms;vitesse | Fondu d\'opacité simple | Effet le plus sûr, quasi toujours approprié |')
-  lines.push('| fondu_mot | durée_ms;vitesse | Mots apparaissent un par un | Phrase de clôture posée, révélation qui se dépose |')
-  lines.push('| taille | ratio(0.5–2.0) | Change la taille avec rebond élastique | Un mot qui porte tout le poids émotionnel |')
-  lines.push('| tremble | intensité(faible/moyen/fort) | Micro-tremblement continu | Rare — malaise, peur contenue, 1-4 mots max |')
-  lines.push('| rupture | délai_ms;vitesse | Barre le texte façon "biffé" | Un mot/une idée qu\'on annule, qu\'on nie |')
-  lines.push('| glitch | intensité(faible/moyen/fort);mode(loop/once) | Glitch façon VHS | Rare — dysfonctionnement, folie, dissonance |')
-  lines.push('| censure | (aucun) — enveloppe le texte caché : </censure|texte caché/> | Remplace par un bloc noir | Information volontairement cachée au lecteur |')
-  lines.push('| chiffres_up / chiffres_down | de;à | Compteur animé | Uniquement si date/quantité/décompte explicite |')
-  lines.push('')
-  lines.push('NE PAS UTILISER (hors scope) : lire (mémoire narrative, laisse à l\'auteur).')
-  lines.push('Les intensités et vitesses s\'écrivent uniquement avec les mots listés')
-  lines.push('ci-dessus (faible/moyen/fort, lent/normal/rapide) : tout autre mot est')
-  lines.push('ignoré à l\'affichage.')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('2. FORMATAGE SIMPLE')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('ATTENTION : ce formatage s\'applique au segment ENTIER, jamais à un seul mot.')
-  lines.push('Réserve-le aux segments courts entièrement concernés.')
-  lines.push('- Gras : un segment court qui porte tout le poids d\'un moment (rare)')
-  lines.push('- Italique : un segment entièrement fait de pensée intérieure, de citation, de mot en langue étrangère ou d\'emphase douce')
-  lines.push('- Souligné : à éviter sauf demande explicite')
-  lines.push('- Barré : rare — un mot que le narrateur semble regretter ou corriger')
-  lines.push('- Police : ne change JAMAIS sans raison narrative très forte (lecture d\'un')
-  lines.push('  document/lettre/message) — dans ce cas : "Benedict" (manuscrit) ou "Terminal" (écran)')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('3. PAUSES + TRANSITIONS')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Propose une pause entre deux segments quand : bascule de temps/lieu,')
-  lines.push('révélation qui a besoin d\'un silence, fin de chapitre qui doit respirer.')
-  lines.push('')
-  lines.push('Pour chaque pause : après quel segment (NUMÉRO de position), durée en ms')
-  lines.push('(600-1200 = respiration courte, 1500-2500 = marquée, 3000+ = coupure de')
-  lines.push('scène), transition (type fade ou veil, couleur, durées fadeIn/hold/fadeOut')
-  lines.push('en ms, courbe ease-in-out par défaut).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('4. VFX TEXTE — PROPOSITIONS UNIQUEMENT')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Ne les insère jamais toi-même — liste-les à part, l\'auteur les valide')
-  lines.push('manuellement dans l\'Admin.')
-  lines.push('')
-  lines.push('Types : typewriter (lent/normal/rapide), erased (faible/normal/intense),')
-  lines.push('static (léger/normal/intense), shake (normal/intense), tremble')
-  lines.push('(lent/moyen/rapide), glitch (faible/normal/intense), flicker, flash')
-  lines.push('(lent/moyen/rapide).')
-  lines.push('')
-  lines.push('Pour chaque proposition : numéro de segment, type, mode, justification (1 phrase).')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('5. « MOINS D\'EFFETS » — CE QUI PEUT DISPARAÎTRE')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Certains lecteurs activent le réglage « Moins d\'effets ». Pour eux,')
-  lines.push('disparaissent : les VFX shake, tremble, glitch, flicker, flash et static,')
-  lines.push('et les fonctions inline pulse, tremble et glitch. Le sens d\'un passage')
-  lines.push('ne doit donc JAMAIS reposer sur ces effets seuls : ils renforcent, ils')
-  lines.push('ne portent pas l\'information.')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('PASSE DE RELECTURE — avant de produire le JSON')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Écris d\'abord un bref bloc <script> listant quels segments tu as choisi')
-  lines.push('d\'enrichir et pourquoi, en vérifiant la fourchette de fréquence indiquée.')
-  lines.push('Vérifie explicitement que le tiers médian du texte reçoit autant')
-  lines.push('d\'attention que le début et la fin — sur un texte long, c\'est la zone où')
-  lines.push('l\'on a tendance à relâcher l\'attention entre l\'ouverture et la clôture.')
-  lines.push('Si le tiers médian est resté nu par oubli plutôt que par vrai choix de')
-  lines.push('sobriété, reviens-y avant de produire le JSON.')
-  lines.push('')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('FORMAT DE SORTIE — Strict')
-  lines.push('═══════════════════════════════════════════')
-  lines.push('')
-  lines.push('Après <script>, produis ces trois sections dans cet ordre, toujours')
-  lines.push('précédées de leur marqueur (même vide → []) :')
-  lines.push('')
-  lines.push('### SEGMENTS_MODIFIES')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "segment": 12, "text": "texte intégral avec tags", "bold": false, "italic": false, "underline": false, "strikethrough": false, "fontFamily": null }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('### PAUSES')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "afterSegment": 24, "durationMs": 1500, "transition": { "type": "fade", "color": "#000000", "easing": "ease-in-out", "fadeInDuration": 400, "holdDuration": 0, "fadeOutDuration": 400 } }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('### VFX_TEXTE')
-  lines.push('```json')
-  lines.push('[')
-  lines.push('  { "segment": 8, "type": "glitch", "mode": "normal", "justification": "..." }')
-  lines.push(']')
-  lines.push('```')
-  lines.push('')
-  lines.push('Le champ "text" contient toujours le texte COMPLET du segment (avec tags),')
-  lines.push('jamais un extrait. N\'inclus dans SEGMENTS_MODIFIES que les segments réellement modifiés.')
-  lines.push('')
-  lines.push('---')
-  lines.push(`## Texte à mettre en forme (${segments.length} segments)`)
-  lines.push('')
-  segments.forEach((seg, i) => {
-    const isChapter = seg && typeof seg === 'object' && seg.isChapter === true
-    const pauseMs = seg && typeof seg === 'object' && seg.pause != null ? seg.pause : null
-    if (pauseMs != null) {
-      lines.push(`[${i + 1}] ⏸ PAUSE existante — ${pauseMs}ms`)
-      return
-    }
-    const text = getSegmentText(seg).trim()
-    if (text) lines.push(`[${i + 1}]${isChapter ? ' (chapitre)' : ''} ${text}`)
-  })
-  lines.push('')
-  lines.push('---')
-  lines.push('Commence par <script>, puis ### SEGMENTS_MODIFIES, ### PAUSES, ### VFX_TEXTE. Rien d\'autre.')
-  return lines.join('\n')
+// Prompt de mise en forme (réécrit à l'étape 3a, 24/12/2026, d'après les essais 0 et 1 sur Brooklyn).
+// Aucun quota : le dosage vient du texte. Claude propose aussi les ambiances et les jeux, et résume
+// son plan pour l'orchestration (utils/scenePlan.js). Fonction pure : aucun état, aucun React.
+import { RHYTHM, workLines, authorLines, segmentLine } from './promptParts.js'
+
+export function buildFormattingExportPrompt(segments, { work = {}, author = [] } = {}) {
+  return [`# Mise en scène visuelle d'une histoire ILi
+
+Tu mets en scène un texte pour ILi, une application de lecture immersive. Le lecteur avance segment par segment : un seul est net, les voisins sont flous. Un effet se joue quand son segment devient net. Le son sera ajouté plus tard, à partir de ton travail.
+
+Le texte est à l'auteur : tu ne changes, ne corriges et ne retires aucun mot, même une faute. Tu n'ajoutes que des balises.
+`,
+  ...workLines(work),
+  ...authorLines(author),
+  `## Ta méthode
+Écris d'abord un bloc <script>, court :
+1. Scènes : segments, lieu, moment, ce que le lecteur doit ressentir.
+2. Fil d'ensemble : ce qui revient d'une scène à l'autre, et pourquoi. Un effet ou une ambiance ne se répète que si ce retour raconte quelque chose (même lieu, souvenir, écho).
+3. Moments choisis : segment, moyen, raison en quelques mots. Demande-toi à chaque fois si le passage ne serait pas plus fort sans rien.
+4. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée. Tu la décris, tu ne l'appliques pas.
+Puis relis ton plan : chaque choix sert-il l'histoire entière, ou seulement sa phrase ?
+
+${RHYTHM}
+
+## Tes moyens
+
+### 1. Balises dans le texte
+Syntaxe : </nom:réglage;réglage|mots visés/>. Elles visent quelques mots précis, sauf la couleur d'une voix, apparition et fondu_mot, qui peuvent couvrir une phrase.
+- couleur:#hex — un objet, un nom, une voix
+- apparition:ms;vitesse — fondu doux
+- fondu_mot:ms;vitesse — les mots se déposent un à un
+- pulse:intensité;vitesse — le mot respire : urgence, attente
+- tremble:intensité — malaise, froid, peur contenue
+- taille:0.5 à 2.0 — le mot grandit ou rapetisse
+- rupture:ms;vitesse — le mot se fait barrer : idée niée, abandonnée
+- glitch:intensité;once ou loop — panne, dissonance
+- censure, sans réglage : </censure|mots cachés/> — information cachée au lecteur
+- chiffres_up:de;à et chiffres_down:de;à — compteur. Il enveloppe le nombre écrit dans le texte et doit finir dessus : </chiffres_up:0;1250|1250/> voix
+Intensité : faible, moyen, fort. Vitesse : lent, normal, rapide. Aucun autre mot.
+Jamais une balise dans une autre. Jamais |, ; ou > dans les mots visés.
+
+### 2. Style d'un segment entier
+italic (pensée, citation), bold (rare), strikethrough (rare), fontFamily "Benedict" (écriture à la main) ou "Terminal" (écran), sinon null. S'applique à tout le segment, jamais à un mot.
+
+### 3. Pauses
+Un temps sans texte entre deux segments : 600 à 1200 ms pour respirer, 1500 à 2500 pour marquer, 3000 ou plus pour changer de scène. Transition "fade" ou "veil".
+
+### 4. Effets sur un ou plusieurs segments
+Texte :
+- shake (normal, intense) : secousse
+- tremble (lent, moyen, rapide)
+- typewriter (lent, normal, rapide) : machine à écrire
+- erased (faible, normal, intense) : lettres effacées
+- glitch (faible, normal, intense)
+- static (léger, normal, intense) : parasites
+- flash (lent, moyen, rapide)
+- flicker (mode "") : scintillement
+Ambiances plein écran, qui durent le temps d'une scène ou d'un passage :
+- fog (léger, dense, épais) : brouillard, fumée
+- machine (léger, dense, épais) : fumée de scène, concert, club
+- fire (bougie, brasier, inferno)
+- rain (bruine, averse, tempête)
+- snow (légère, normale, blizzard)
+- underwater (surface, profond, abyssal)
+- sun (aube, zénith, crépuscule)
+Une ambiance se justifie par ce que le texte montre ou fait sentir. Une seule à la fois : si elle change d'intensité, termine la première au segment qui précède la suivante.
+
+### 5. Jeux
+Un segment où le lecteur agit ou regarde : message_smart (message sur un téléphone), message, image, document, code (digicode), riddle (énigme), timer (minuteur), sequence (remettre dans l'ordre), journal (écrire), crypte (déchiffrer), choice_quiz, choice_branch.
+Propose un jeu seulement si le lecteur y fait le geste du personnage, ou voit ce que le personnage voit. L'auteur le créera lui-même avec les réglages de l'outil, alors reste simple : un expéditeur et un texte pour un message, une photo et sa légende pour une image, un code court et un indice pour un digicode. Pas de mécanique inventée, et rien qui bloque la lecture.
+
+### 6. Notes de l'auteur
+Un segment écrit entre astérisques, comme *TONNERRE*, est une note pour toi : le lecteur ne doit pas la voir. Réponds-y par un jeu qui remplace le segment. Si un jeu ne convient pas, pose l'effet ou la pause sur le segment voisin, et signale la note dans <script> pour que l'auteur la retire.
+
+Certains lecteurs coupent shake, tremble, glitch, flicker, flash, static et pulse : le sens ne doit jamais reposer sur eux seuls.
+
+## Format de réponse
+Le bloc <script>, puis ces cinq titres dans cet ordre, chacun suivi d'un tableau JSON (vide : []) et de rien d'autre :
+
+### SEGMENTS_MODIFIES
+[ { "segment": 12, "text": "texte complet du segment, avec ses balises", "bold": false, "italic": false, "underline": false, "strikethrough": false, "fontFamily": null } ]
+
+### PAUSES
+[ { "afterSegment": 24, "durationMs": 1500, "transition": { "type": "veil", "color": "#1a1a1a", "easing": "ease-in-out", "fadeInDuration": 400, "holdDuration": 300, "fadeOutDuration": 400 } } ]
+
+### VFX_TEXTE
+[ { "segment": 40, "endSegment": 46, "type": "rain", "mode": "bruine", "justification": "une phrase" } ]
+Texte et ambiances ensemble. "segment" est le début, "endSegment" la fin (le même numéro si un seul segment).
+
+### JEUX
+[ { "segment": 31, "type": "document", "contenu": "ce que le lecteur voit ou fait", "remplaceLeTexte": true, "justification": "une phrase" } ]
+"remplaceLeTexte" : true si le jeu prend la place du segment, false s'il vient juste après.
+
+### PLAN
+[ { "segment": 2, "endSegment": 14, "lieu": "port, à l'aube", "intention": "calme qui sonne faux" }, { "segments": [9, 40], "fil": "la lettre : même papier, mais le lecteur sait ce qu'elle contient" } ]
+Ton plan en résumé, pour la personne qui fera le son : chaque scène, puis chaque élément qui revient. Une phrase courte à chaque fois.
+
+Dans le JSON, écris les guillemets droits du texte sous la forme \\".
+
+## Le texte (${segments.length} segments)
+Le numéro entre crochets est la position du segment : c'est lui que tu utilises partout.`, '',
+  ...segments.map((seg, i) => segmentLine(seg, i)).filter((l) => l !== null),
+  '', 'Réponds maintenant : <script>, puis ### SEGMENTS_MODIFIES, ### PAUSES, ### VFX_TEXTE, ### JEUX et ### PLAN.'].join('\n')
 }

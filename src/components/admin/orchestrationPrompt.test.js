@@ -1,79 +1,102 @@
 import { describe, it, expect } from 'vitest'
 import { buildExportPrompt } from './OrchestrationPanel.jsx'
+import { buildOrchestrationPrompt } from '../../utils/orchestrationPrompt.js'
+import { withScenePlan, readScenePlan } from '../../utils/scenePlan.js'
 import { readFileSync } from 'node:fs'
 
 const segments = [{ text: 'Elle poussa la porte du café.' }, { text: 'Dehors, la pluie redoublait.' }]
+const p = buildExportPrompt(segments, [], {})
 
-describe('prompt d\'orchestration — fiche de l\'œuvre', () => {
-  it('sans informations, le bloc « Fiche de l\'œuvre » n\'apparaît pas', () => {
-    expect(buildExportPrompt(segments, [])).not.toContain('Fiche de l\'œuvre')
-    expect(buildExportPrompt(segments, [], {})).not.toContain('Fiche de l\'œuvre')
-    expect(buildExportPrompt(segments, [], { genre: '  ', mood: '', description: null })).not.toContain('Fiche de l\'œuvre')
+describe('prompt d\'orchestration — l\'œuvre', () => {
+  it('sans informations, rien', () => {
+    expect(p).not.toContain('## L\'œuvre')
+    expect(buildExportPrompt(segments, [], { genre: '  ', mood: '', description: null })).not.toContain('## L\'œuvre')
   })
-  it('avec informations : elles sont transmises, déclarées SECONDAIRES, et le ton de la scène prime', () => {
-    const p = buildExportPrompt(segments, [], { genre: 'Roman', mood: 'Tension', description: 'Une nuit\n à Paris' })
-    expect(p).toContain('Fiche de l\'œuvre')
-    expect(p).toContain('Forme : Roman · Humeur dominante : Tension · Description : Une nuit à Paris')
-    expect(p).toContain('SECONDAIRE')
-    expect(p).toContain('le ton de chaque scène prime')
-  })
-  it('une humeur en liste est aussi acceptée', () => {
-    expect(buildExportPrompt(segments, [], { mood: ['Mélancolie', 'Mystère'] })).toContain('Humeur dominante : Mélancolie, Mystère')
-  })
-  it('la fiche de l\'œuvre vient avant le texte à orchestrer', () => {
-    const p = buildExportPrompt(segments, [], { genre: 'Roman' })
-    expect(p.indexOf('Fiche de l\'œuvre')).toBeGreaterThan(-1)
-    expect(p.indexOf('Fiche de l\'œuvre')).toBeLessThan(p.indexOf('Elle poussa la porte du café.'))
+  it('avec informations : transmises avant le texte, et le ton de la scène prime', () => {
+    const q = buildExportPrompt(segments, [], { genre: 'Roman', mood: ['Mélancolie', 'Mystère'], description: 'Une nuit\n à Paris' })
+    expect(q).toContain('- Humeur : Mélancolie, Mystère')
+    expect(q).toContain('- Résumé : Une nuit à Paris')
+    expect(q).toContain('Le ton de chaque scène prime toujours')
+    expect(q.indexOf('## L\'œuvre')).toBeLessThan(q.indexOf('Elle poussa la porte du café.'))
   })
 })
 
-describe('prompt d\'orchestration — fiche de recherche et variété', () => {
-  const p = buildExportPrompt(segments, [], {})
-  it('demande brief, search (3 requêtes en anglais) et alt facultatif', () => {
-    expect(p).toContain('## Fiche de recherche')
-    expect(p).toContain('`brief`')
+describe('prompt d\'orchestration — règles', () => {
+  it('la fiche demande brief et 3 requêtes en anglais ; plus de liste de mots imposés', () => {
     expect(p).toContain('3 requêtes en anglais')
-    expect(p).toContain('`alt` (facultatif)')
-    expect(p).toContain('`brief` et `search` obligatoires pour tout son hors musique')
-  })
-  it('ne demande PAS « ce qu\'il faut éviter » (retiré à ta demande)', () => {
-    expect(p).not.toMatch(/\bavoid\b|à éviter/i)
-  })
-  it('interdit la redite par habitude mais permet la reprise justifiée', () => {
-    expect(p).toContain('## Variété et reprises')
-    expect(p).toContain('anti-immersive')
-    expect(p).toContain('`reprise`')
-  })
-  it('le leitmotiv est déclaré rare et jamais obligatoire', () => {
-    expect(p).toContain('Un leitmotiv est rare')
-    expect(p).toContain('jamais pour remplir')
-  })
-  it('l\'exemple JSON contient brief et search', () => {
     expect(p).toContain('"brief"')
-    expect(p).toContain('"search"')
+    expect(p).not.toContain('Keywords autorisés')
   })
-  it('l\'ordre des sections est conservé : variété avant densité, fiche de recherche avant le format JSON', () => {
-    expect(p.indexOf('## Variété et reprises')).toBeLessThan(p.indexOf('Densité et mixage'))
-    expect(p.indexOf('## Fiche de recherche')).toBeLessThan(p.indexOf('## Format JSON de sortie'))
+  it('intention par scène, couches, univers, aucune langue reconnaissable, aucun quota', () => {
+    ;['INTENTION', '**Superpose.**', '"universe"', '**Aucune langue reconnaissable.**', 'Aucun quota', 'Une scène peut rester nue'].forEach((t) => expect(p, t).toContain(t))
+    expect(p).not.toMatch(/tou(te)?s les \d+/)
+  })
+  it('une musique entendue par les personnages est un bruitage', () => {
+    expect(p).toContain('est un diegetic "sequence", jamais music')
+  })
+  it('les redites se justifient, un thème récurrent reste rare', () => {
+    expect(p).toContain('"reprise"')
+    expect(p).toContain('Un thème récurrent seulement si l\'histoire en réclame un')
+  })
+  it('secondes et millisecondes sont dites sans ambiguïté', () => {
+    expect(p).toContain('fadeIn et fadeOut sont en SECONDES, fadeMs et durationMs en MILLISECONDES')
+  })
+  it('l\'exemple JSON est valide', () => {
+    const block = p.slice(p.indexOf('\n### SONS\n') + 10, p.indexOf('- Obligatoires partout'))
+    const list = JSON.parse(block)
+    expect(list).toHaveLength(3)
+    list.forEach((b) => ['layer', 'startSegment', 'endSegment', 'volume', 'loop', 'fadeIn', 'fadeOut', 'keyword', 'brief', 'note'].forEach((k) => expect(b, k).toHaveProperty(k)))
+  })
+  it('reste léger : moins de 12 000 caractères de consignes', () => {
+    expect(p.indexOf('## Le texte (')).toBeGreaterThan(4000)
+    expect(p.indexOf('## Le texte (')).toBeLessThan(12000)
   })
 })
 
-describe('musique entendue par les personnages = bruitage (étape 1, 10/12/2026)', () => {
-  const p = buildExportPrompt([{ text: 'Un groupe de jazz joue.' }], [])
-  it('la couche music est la zone Musique que le lecteur peut couper', () => {
-    expect(p).toContain('devient la zone **Musique**, que le lecteur peut couper')
+describe('prompt d\'orchestration — jeux, effets visuels, plan', () => {
+  const story = withScenePlan([
+    { id: 'a', text: '</couleur:#fff0c7|À ta fin de mission, mon amour !/> Rob rit.' },
+    { id: 'g1', text: '', gameMode: { type: 'message_smart', text: 'Rdv au QG', notificationSound: true } },
+    { id: 'g2', text: '', gameMode: { type: 'image', imageUrl: 'https://x/Flash.mov', videoMuted: false } },
+    { id: 'b', text: 'Le </glitch:faible|brouillard/> monte.' },
+  ], [{ from: 'a', to: 'g1', lieu: 'restaurant', intention: 'trop heureux' }, { at: ['a', 'b'], fil: 'le vert' }])
+  const vfx = [{ type: 'fog', mode: 'dense', startSegmentId: 'b', endSegmentId: 'b' }]
+  const q = buildOrchestrationPrompt(story, { vfxTracks: vfx })
+  it('chaque jeu est décrit, avec ce qui s\'entend déjà', () => {
+    expect(q).toContain('[2] 🎮 JEU : message reçu sur un téléphone « Rdv au QG » — joue déjà son son de notification')
+    expect(q).toContain('[3] 🎮 JEU : vidéo — a sa propre bande-son')
   })
-  it('une musique entendue par les personnages va en diegetic sequence', () => {
-    expect(p).toContain('**Une musique entendue par les personnages**')
-    expect(p).toContain('`layer: "diegetic"`, `diegeticMode: "sequence"`, jamais `"music"`')
+  it('les balises disparaissent, les paroles colorées retrouvent leurs guillemets', () => {
+    expect(q).toContain('[1] « À ta fin de mission, mon amour ! » Rob rit.')
+    expect(q).toContain('[4] Le brouillard monte.')
   })
-  it('automation permise sur le diégétique en séquence, pas sur le ponctuel', () => {
-    expect(p).toContain('Pas d\'`automationPoints` sur un diégétique "ponctuel"')
-    expect(p).not.toContain('Jamais d\'automationPoints sur les diégétiques')
-    expect(p).not.toContain('Jamais d\'`automationPoints` sur cette couche')
+  it('effets visuels et plan de la mise en forme sont transmis', () => {
+    expect(q).toContain('- 4 : brouillard ou fumée (dense)')
+    expect(q).toContain('- 1→2 : restaurant — trop heureux')
+    expect(q).toContain('- fil (1, 4) : le vert')
+    expect(p).not.toContain('Plan de la mise en scène visuelle')
   })
-  it('garde : le panoramique est gardé aussi quand layer vaut diegetic', () => {
-    const src = readFileSync(new URL('./OrchestrationPanel.jsx', import.meta.url), 'utf8')
-    expect(src).toContain("const isDiegetique = block.type === 'diegetique' || block.layer === 'diegetic'")
+  it('le plan suit les segments quand une pause est ajoutée', () => {
+    const moved = [story[0], { id: 'p', text: '', pause: 900 }, ...story.slice(1)]
+    expect(buildOrchestrationPrompt(moved)).toContain('- fil (1, 5) : le vert')
+  })
+  it('entrées douteuses de Claude ignorées', () => {
+    expect(readScenePlan([null, { segment: 99, lieu: 'x' }, { segment: 1 }, { segments: [], fil: 'y' }], story)).toEqual([])
+    expect(readScenePlan('texte', story)).toEqual([])
+  })
+})
+
+describe('gardes', () => {
+  const read = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
+  it('le panoramique est gardé aussi quand layer vaut diegetic', () => {
+    expect(read('./OrchestrationPanel.jsx')).toContain("const isDiegetique = block.type === 'diegetique' || block.layer === 'diegetic'")
+  })
+  it('le plan est retiré à la publication, dans les deux modes', () => {
+    const pub = read('./PublishPanel.jsx')
+    expect(pub).toContain('stripScenePlan(partSegmentsWithAudio)')
+    expect(pub).toContain('stripScenePlan(segmentsWithAudio)')
+  })
+  it('l\'admin transmet les effets visuels de la partie affichée', () => {
+    expect(read('../../pages/AdminPage.jsx')).toMatch(/<OrchestrationPanel[\s\S]{0,300}vfxTracks=\{activeVfxTracks\}/)
   })
 })

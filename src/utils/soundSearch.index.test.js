@@ -82,12 +82,8 @@ describe('recherche par index = recherche d’origine', () => {
 
 describe('branchement dans « Analyser » (test « garde »)', () => {
   const src = fs.readFileSync(path.resolve('src/components/admin/OrchestrationPanel.jsx'), 'utf8')
-  it('la recherche d’un mot-clé passe par l’index, avec une mémoire par analyse', () => {
-    expect(src).toMatch(/filterAndScoreIndexed\(getSearchIndex\(soundLibrary\), keyword\)/)
-    expect(src).toMatch(/results\.slice\(0, 20\)/)
-    expect(src).toContain('if (memo && memo.has(keyword)) return memo.get(keyword)')
-    expect(src).toContain('if (memo) memo.set(keyword, top)')
-    expect(src).toMatch(/const keywordMemo = new Map\(\)\n\s+soundsRaw\.forEach/)
-    expect(src).toMatch(/findSoundsByKeyword\(block\.keyword, soundLibrary, keywordMemo\)/)
+  it('le son vient du classement par requêtes, sur l’index partagé, sans tirage au hasard (étape 3a)', () => {
+    expect(src).toContain('rankWithScores(getSearchIndex(soundLibrary), queries, { long, limit: 3 })')
+    expect(src).not.toContain('pickRandom')
   })
 })

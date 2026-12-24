@@ -1,89 +1,22 @@
 import { useState, useCallback } from 'react'
 import { VFX_TYPES } from './constants'
 import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
+import { replySections } from '../../utils/claudeReply'
+import { readScenePlan, withScenePlan } from '../../utils/scenePlan'
 import {
   checkTextIntact, repairInlineTags, mapFontFamily, formattingFingerprint, fingerprintDiffers, readableText,
 } from '../../utils/formattingImport'
-// ─────────────────────────────────────────────────────────────────────────────
-// EXTRACTION — découpe le texte collé en 3 sections via les marqueurs ###,
-// puis extrait le premier tableau JSON de chaque section (comptage de
-// crochets, ignore <script> et les balises ```json).
-// ─────────────────────────────────────────────────────────────────────────────
-function extractFirstJsonArray(text) {
-  const cleaned = text.replace(/```json/gi, '').replace(/```/g, '')
-  const start = cleaned.indexOf('[')
-  if (start === -1) return []
-  let depth = 0
-  for (let j = start; j < cleaned.length; j++) {
-    if (cleaned[j] === '[') depth++
-    if (cleaned[j] === ']') depth--
-    if (depth === 0) {
-      const candidate = cleaned.slice(start, j + 1)
-      try { return JSON.parse(candidate) } catch { return [] }
-    }
-  }
-  return []
-}
-function extractAllJsonArrays(rawText) {
-  const cleaned = rawText.replace(/```json/gi, '').replace(/```/g, '')
-  const arrays = []
-  let i = 0
-  while (i < cleaned.length) {
-    if (cleaned[i] === '[') {
-      let depth = 0
-      const start = i
-      let closed = false
-      for (let j = i; j < cleaned.length; j++) {
-        if (cleaned[j] === '[') depth++
-        if (cleaned[j] === ']') depth--
-        if (depth === 0) {
-          const candidate = cleaned.slice(start, j + 1)
-          try { arrays.push(JSON.parse(candidate)) } catch {}
-          i = j + 1
-          closed = true
-          break
-        }
-      }
-      if (!closed) break
-    } else {
-      i++
-    }
-  }
-  return arrays
-}
+// Découpe la réponse de Claude par titres (utils/claudeReply.js). Filet de sécurité : sans aucun
+// titre, on prend les tableaux dans leur ordre d'apparition (segments, pauses, effets).
 function splitFormattingSections(rawText) {
-  const withoutScript = rawText.replace(/<script>[\s\S]*?<\/script>/gi, '')
-  // Tolérant : accepte "### SEGMENTS_MODIFIES" comme "SEGMENTS_MODIFIES" seul
-  // (les ### disparaissent souvent au copier-coller depuis une interface qui
-  // affiche le markdown au lieu du texte brut).
-  const markerDefs = [
-    { name: 'segments', re: /\bSEGMENTS_MODIFIES\b/i },
-    { name: 'pauses',   re: /\bPAUSES\b/i },
-    { name: 'vfx',      re: /\bVFX_TEXTE\b/i },
-  ]
-  const markers = markerDefs
-    .map(m => ({ name: m.name, idx: withoutScript.search(m.re) }))
-    .filter(m => m.idx !== -1)
-    .sort((a, b) => a.idx - b.idx)
-  if (markers.length > 0) {
-    const sections = { segments: '', pauses: '', vfx: '' }
-    markers.forEach((m, i) => {
-      const end = i + 1 < markers.length ? markers[i + 1].idx : withoutScript.length
-      sections[m.name] = withoutScript.slice(m.idx, end)
-    })
-    return {
-      segmentsRaw: extractFirstJsonArray(sections.segments),
-      pausesRaw:   extractFirstJsonArray(sections.pauses),
-      vfxRaw:      extractFirstJsonArray(sections.vfx),
-    }
-  }
-  // ── Filet de sécurité : aucun marqueur trouvé (cas extrême) — on prend les
-  // tableaux JSON dans leur ordre d'apparition (segments, pauses, vfx).
-  const allArrays = extractAllJsonArrays(withoutScript)
+  const { sections, any, arrays } = replySections(rawText, ['SEGMENTS_MODIFIES', 'PAUSES', 'VFX_TEXTE', 'JEUX', 'PLAN'])
+  if (!any) return { segmentsRaw: arrays[0] || [], pausesRaw: arrays[1] || [], vfxRaw: arrays[2] || [], gamesRaw: [], planRaw: [] }
   return {
-    segmentsRaw: allArrays[0] || [],
-    pausesRaw:   allArrays[1] || [],
-    vfxRaw:      allArrays[2] || [],
+    segmentsRaw: sections.SEGMENTS_MODIFIES || [],
+    pausesRaw: sections.PAUSES || [],
+    vfxRaw: sections.VFX_TEXTE || [],
+    gamesRaw: sections.JEUX || [],
+    planRaw: sections.PLAN || [],
   }
 }
 function getSegmentText(seg) {
@@ -94,7 +27,52 @@ function getSegmentText(seg) {
 // ─────────────────────────────────────────────────────────────────────────────
 // COMPOSANT PRINCIPAL
 // ─────────────────────────────────────────────────────────────────────────────
-function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
+// « 40 → 46 », ou « 40 » pour un seul segment.
+const spanLabel = (v) => (v.endSegment && v.endSegment !== v.segment ? `Segments ${v.segment} → ${v.endSegment}` : `Segment ${v.segment}`)
+
+// Ce que Claude propose et que l'auteur pose lui-même : effets, jeux, notes encore visibles.
+function Proposals({ diagnosis, s }) {
+  const { validVfx = [], games = [], notes = [] } = diagnosis || {}
+  const strong = { color: 'rgba(255,255,255,0.75)' }
+  const box = { ...s.diagBox('warn'), marginTop: '0.5rem' }
+  const excerpt = (v) => v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>
+  return (
+    <>
+      {validVfx.length > 0 && (
+        <div style={box}>
+          <div style={s.diagTitle('warn')}>💡 {validVfx.length} effet(s) visuel(s) à créer dans la timeline</div>
+          {validVfx.map((v, i) => (
+            <div key={i} style={s.diagItem}>
+              <strong style={strong}>{spanLabel(v)}</strong>{excerpt(v)}
+              {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
+              {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {games.length > 0 && (
+        <div style={box}>
+          <div style={s.diagTitle('warn')}>🎮 {games.length} jeu(x) à créer</div>
+          {games.map((g, i) => (
+            <div key={i} style={s.diagItem}>
+              <strong style={strong}>{g.replaces ? `À la place du segment ${g.segment}` : `Après le segment ${g.segment}`}</strong>{excerpt(g)}
+              {' → '}{g.type} : {g.contenu}
+              {g.justification && <span style={{ opacity: 0.6 }}> — {g.justification}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div style={box}>
+          <div style={s.diagTitle('warn')}>✱ {notes.length} note(s) encore visible(s) par le lecteur</div>
+          {notes.map((n) => <div key={n.segment} style={s.diagItem}><strong style={strong}>Segment {n.segment}</strong> {n.text} — à remplacer par un jeu, ou à supprimer</div>)}
+        </div>
+      )}
+    </>
+  )
+}
+
+function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo }) {
   const [exportText, setExportText] = useState('')
   const [importText, setImportText] = useState('')
   const [showImport, setShowImport] = useState(false)
@@ -110,7 +88,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       alert('Aucun segment à exporter.')
       return
     }
-    const text = buildFormattingExportPrompt(segments)
+    const text = buildFormattingExportPrompt(segments, { work: workInfo || {} })
     setExportText(text)
     setPromptFingerprint(formattingFingerprint(segments))
     navigator.clipboard.writeText(text).then(() => {
@@ -137,8 +115,8 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       setImportError('Colle le retour de Claude ici.')
       return
     }
-    const { segmentsRaw, pausesRaw, vfxRaw } = splitFormattingSections(importText)
-    if (segmentsRaw.length === 0 && pausesRaw.length === 0 && vfxRaw.length === 0) {
+    const { segmentsRaw, pausesRaw, vfxRaw, gamesRaw, planRaw } = splitFormattingSections(importText)
+    if ([segmentsRaw, pausesRaw, vfxRaw, gamesRaw].every((l) => l.length === 0)) {
       setImportError('Aucun tableau JSON valide trouvé dans le texte collé.')
       return
     }
@@ -205,6 +183,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
         const modeOk = !knownType.modes?.length || knownType.modes.includes(v.mode)
         validVfx.push({
           segment: segNum,
+          endSegment: Number(v.endSegment) > segNum && Number(v.endSegment) <= segments.length ? Number(v.endSegment) : segNum,
           type: v.type,
           mode: v.mode,
           modeWarning: !modeOk,
@@ -216,7 +195,17 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
         invalidVfx.push({ index: idx, reason: !inRange ? 'numéro de segment hors limites' : `type "${v.type}" inconnu`, raw: v })
       }
     })
-    setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx })
+    // ── Jeux proposés et notes entre astérisques (informationnel) ──
+    const games = gamesRaw
+      .filter((g) => g && Number(g.segment) >= 1 && Number(g.segment) <= segments.length && g.type)
+      .map((g) => ({
+        segment: Number(g.segment), type: String(g.type), contenu: String(g.contenu || ''), replaces: g.remplaceLeTexte === true,
+        justification: String(g.justification || ''), excerpt: readableText(getSegmentText(segments[Number(g.segment) - 1])).slice(0, 50),
+      }))
+    const notes = segments
+      .map((seg, i) => ({ segment: i + 1, text: getSegmentText(seg).trim() }))
+      .filter((n) => /^\*[^*]+\*$/.test(n.text) && !segments[n.segment - 1]?.gameMode)
+    setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx, games, notes, plan: readScenePlan(planRaw, segments) })
   }, [importText, segments, promptFingerprint])
   const toggleAccepted = (index) => {
     setDiagnosis(d => d && ({
@@ -261,7 +250,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
       if (mod.fontFamily !== undefined) base.fontFamily = mod.fontFamily
       workingSegments[idx] = base
     })
-    onSegmentsChange(workingSegments)
+    onSegmentsChange(withScenePlan(workingSegments, diagnosis.plan))
     if (onSaveToHistory) onSaveToHistory()
     setApplyStatus('success')
   }, [diagnosis, segments, onSegmentsChange, onSaveToHistory])
@@ -380,7 +369,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
                 setImportError('')
                 setApplyStatus('idle')
               }}
-              placeholder="Colle ici toute la réponse de Claude (avec <script>, ### SEGMENTS_MODIFIES, ### PAUSES, ### VFX_TEXTE)"
+              placeholder="Colle ici toute la réponse de Claude (avec <script>, ### SEGMENTS_MODIFIES, ### PAUSES…)"
               style={{ ...s.textarea, marginBottom: '0.75rem' }}
             />
             {importError && <div style={s.error}>{importError}</div>}
@@ -464,20 +453,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
                 ))}
               </div>
             )}
-            {/* VFX texte — informationnel */}
-            {diagnosis.validVfx.length > 0 && (
-              <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
-                <div style={s.diagTitle('warn')}>💡 {diagnosis.validVfx.length} VFX texte proposé(s) — à activer manuellement dans la timeline</div>
-                {diagnosis.validVfx.map((v, i) => (
-                  <div key={i} style={s.diagItem}>
-                    <strong style={{ color: 'rgba(255,255,255,0.75)' }}>Segment {v.segment}</strong>
-                    {v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>}
-                    {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
-                    {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
-                  </div>
-                ))}
-              </div>
-            )}
+            <Proposals diagnosis={diagnosis} s={s} />
             {diagnosis.invalidVfx.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
                 <div style={s.diagTitle('warn')}>⚠ {diagnosis.invalidVfx.length} VFX ignoré(s)</div>
@@ -503,21 +479,9 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory }) {
           <div style={{ ...s.diagBox('ok'), marginTop: '0.75rem' }}>
             <div style={s.diagTitle('ok')}>✓ Mise en forme appliquée</div>
             <div style={s.diagItem}>
-              Les segments et pauses ont été mis à jour. Les VFX texte proposés restent à activer manuellement dans la timeline.
+              Segments et pauses mis à jour.{diagnosis?.plan?.length > 0 ? ' Le plan des scènes sera transmis à l\'orchestration.' : ''}
             </div>
-            {diagnosis?.validVfx?.length > 0 && (
-              <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
-                <div style={s.diagTitle('warn')}>💡 VFX texte proposés, à créer dans la timeline</div>
-                {diagnosis.validVfx.map((v, i) => (
-                  <div key={i} style={s.diagItem}>
-                    <strong style={{ color: 'rgba(255,255,255,0.75)' }}>Segment {v.segment}</strong>
-                    {v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>}
-                    {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
-                    {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
-                  </div>
-                ))}
-              </div>
-            )}
+            <Proposals diagnosis={diagnosis} s={s} />
             <button onClick={handleReset} style={{ ...s.btn(), marginTop: '0.75rem' }}>
               Nouvelle mise en forme
             </button>

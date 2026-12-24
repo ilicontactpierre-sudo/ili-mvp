@@ -73,13 +73,14 @@ describe('prompt d’une tranche', () => {
   const part = buildExportPrompt(segments, [sound], {}, { from: 51, to: 100, soundTracks: tracks })
 
   it('tout ce qui précède le texte est identique au prompt complet', () => {
-    const cut = full.indexOf('## Texte à orchestrer')
+    const cut = full.indexOf('## Le texte (')
     expect(cut).toBeGreaterThan(1000)
     expect(part.slice(0, cut)).toBe(full.slice(0, cut))
     expect(part.slice(cut)).toMatch(/^## Tranche à orchestrer : segments 51 à 100 \(l'histoire en compte 200\)/)
   })
   it('la fin du prompt (consigne de réponse) est inchangée', () => {
-    const tail = full.slice(full.lastIndexOf('\n---\n'))
+    const tail = full.slice(full.lastIndexOf('\n\nRéponds maintenant'))
+    expect(tail).toContain('### SONS')
     expect(part.endsWith(tail)).toBe(true)
   })
   it('numérotation d’origine, 5 segments de contexte de chaque côté, rien d’autre', () => {
@@ -97,7 +98,7 @@ describe('prompt d’une tranche', () => {
     expect(part).not.toContain('[106]')
   })
   it('une pause existante dans la tranche garde la même ligne que dans le prompt complet', () => {
-    const line = '[97] ⏸ PAUSE existante — 2500ms — un blocson peut y être placé ou prolongé'
+    const line = '[97] ⏸ PAUSE 2500 ms'
     expect(full).toContain(line)
     expect(part).toContain(line)
   })
@@ -125,7 +126,7 @@ describe('générer : la tranche est retenue pour l’analyse', () => {
   it('mode tout le texte : rien n’est retenu, prompt complet', () => {
     mount({ rangeMode: 'all', rangeSel: { from: 51, to: 100 } })
     callbacks[CB.export]()
-    expect(captured[S.exportText]).toContain('## Texte à orchestrer (200 segments)')
+    expect(captured[S.exportText]).toContain('## Le texte (200 segments)')
     expect(captured[S.generatedRange]).toBeNull()
   })
   it('tranche par défaut : 1 → 50', () => {
@@ -253,5 +254,31 @@ describe('appliquer : la couche « music » va dans la zone Musique (09/12/2026)
     const calls = mount({ diagnosis: diag(Array.from({ length: 8 }, () => blk('music', 30, 31))) })
     callbacks[CB.apply]()
     expect(calls.tracks.map(t => t.column)).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
+  })
+})
+
+describe('analyser : le meilleur son pour les requêtes de la fiche (étape 3a)', () => {
+  const lib = [
+    { id: 'trunk', label: 'Sports Car Trunk Close Soft 01', duration: 8, url: 'https://x/t.mp3' },
+    { id: 'baby', label: 'Baby Coo Sleepy 01', duration: 5 },
+    { id: 'baby2', label: 'Baby Coo Happy 03', duration: 6, url: 'https://x/b.mp3' },
+    { id: 'door', label: 'Wood Door Close 02', duration: 3 },
+  ]
+  const block = (extra) => ({ layer: 'diegetic', diegeticMode: 'ponctuel', startSegment: 5, endSegment: 5, loop: false, volume: 0.6, ...extra })
+  const diagnose = (sounds, sep = '\n') => {
+    mount({ importJson: `### PAUSES${sep}[]${sep}### SONS${sep}${JSON.stringify(sounds)}` }, { soundLibrary: lib })
+    callbacks[CB.diagnose]()
+    return captured[S.diagnosis]
+  }
+  it('suit les requêtes, et préfère un son déjà en ligne parmi les trois premiers', () => {
+    const d = diagnose([block({ keyword: 'baby', search: ['baby cooing sleepy soft close', 'baby coo', 'baby'] })])
+    expect(d.found.map((f) => f.sound.id)).toEqual(['baby2'])
+  })
+  it('sinon le premier du classement, en bloc grisé, toujours le même', () => {
+    const run = () => diagnose([block({ keyword: 'door', search: ['wood door close'] })]).missing[0].ghostSound.id
+    expect([run(), run(), run()]).toEqual(['door', 'door', 'door'])
+  })
+  it('réponse passée par un éditeur de texte (U+2028) : lue quand même', () => {
+    expect(diagnose([block({ keyword: 'door', search: ['wood door close'] })], '\u2028').missing).toHaveLength(1)
   })
 })
