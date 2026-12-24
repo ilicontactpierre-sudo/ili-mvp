@@ -11,6 +11,7 @@ import StoryReader from '../components/StoryReader'
 import StartScreen from '../components/StartScreen'
 import AudioEngine from '../engine/AudioEngine'
 import PublishPanel from '../components/admin/PublishPanel'
+import DirectionStudio, { DirectionCard } from '../components/admin/DirectionStudio'
 import OrchestrationPanel from '../components/admin/OrchestrationPanel'
 import FormattingPanel from '../components/admin/FormattingPanel'
 import GameModePanel from '../components/admin/GameModePanel'
@@ -959,7 +960,10 @@ function AdminPage() {
   const [storySlug, setStorySlug] = useState('')
   const [storyBookUrl, setStoryBookUrl] = useState('')
   const [storyMasterVolume, setStoryMasterVolume] = useState(1.0)
-  const [storyExtraMeta, setStoryExtraMeta] = useState({}) // seuil, etc.
+  const [storyExtraMeta, setStoryExtraMeta] = useState({}) // seuil, direction artistique
+  const [isDirectionOpen, setIsDirectionOpen] = useState(false)
+  const copyFormattingRef = useRef(null)
+  const copySoundsRef = useRef(null)
   const [storyMood, setStoryMood] = useState('')
   const [storyGenre, setStoryGenre] = useState('')
   const [storyDescription, setStoryDescription] = useState('')
@@ -1575,7 +1579,7 @@ function AdminPage() {
       setStoryMood(snapshot.mood || '')
       setStoryGenre(snapshot.genre || '')
       setStoryDescription(snapshot.description || '')
-      setStoryExtraMeta(prev => ({ ...prev, seuil: snapshot.seuil ?? [] }))
+      setStoryExtraMeta({ seuil: snapshot.seuil ?? [], direction: snapshot.direction ?? null })
       setSegments([])
       setSoundTracks([])
       setVfxTracks([])
@@ -1988,6 +1992,7 @@ function AdminPage() {
     setStoryGenre('')
     setStoryDescription('')
     setStoryText('')
+    setStoryExtraMeta({})
     setSegments([])
     setSoundTracks([])
     setVfxTracks([])
@@ -2290,6 +2295,7 @@ function AdminPage() {
         soundTracks={isSerial ? [] : soundTracks}
         vfxTracks={isSerial ? [] : vfxTracks}
         seuil={isSerial ? [] : (storyExtraMeta.seuil ?? [])}
+        direction={storyExtraMeta.direction ?? null}
         isSerial={isSerial}
         parts={isSerial ? parts : []}
         masterVolume={storyMasterVolume}
@@ -2991,6 +2997,10 @@ function AdminPage() {
             </div>
           </div>
 
+          {/* Direction artistique : ce que l'auteur indique avant les deux prompts */}
+          {activeSegments.length > 0 && (
+            <DirectionCard direction={storyExtraMeta.direction} segments={activeSegments} onOpen={() => setIsDirectionOpen(true)} />
+          )}
           {/* 4. FormattingPanel — avant l'orchestration, comme décidé */}
           {activeSegments.length > 0 && (
             <FormattingPanel
@@ -2998,6 +3008,8 @@ function AdminPage() {
               onSegmentsChange={setActiveSegments}
               onSaveToHistory={() => saveToHistory(segments, soundTracks, vfxTracks)}
               workInfo={{ genre: storyGenre, mood: storyMood }}
+              direction={storyExtraMeta.direction}
+              exportRef={copyFormattingRef}
             />
           )}
           {/* 5. OrchestrationPanel */}
@@ -3009,6 +3021,8 @@ function AdminPage() {
               soundLibraryReady={soundLibraryReady}
               workInfo={{ genre: storyGenre, mood: storyMood }}
               vfxTracks={activeVfxTracks}
+              direction={storyExtraMeta.direction}
+              exportRef={copySoundsRef}
               soundTracks={activeSoundTracks}
               onSoundTracksChange={setActiveSoundTracks}
               onSegmentsChange={setActiveSegments}
@@ -3285,6 +3299,21 @@ function AdminPage() {
       />
 
       </> /* fin onglet stories */}
+      {isDirectionOpen && activeSegments.length > 0 && (
+        <DirectionStudio
+          direction={storyExtraMeta.direction}
+          onDirectionChange={(direction) => setStoryExtraMeta(prev => ({ ...prev, direction }))}
+          segments={activeSegments}
+          soundTracks={activeSoundTracks}
+          vfxTracks={activeVfxTracks}
+          onSegmentsChange={setActiveSegments}
+          onSoundTracksChange={setActiveSoundTracks}
+          onVfxTracksChange={setActiveVfxTracks}
+          onCopyFormatting={() => copyFormattingRef.current?.()}
+          onCopySounds={() => copySoundsRef.current?.()}
+          onClose={() => setIsDirectionOpen(false)}
+        />
+      )}
       {/* ── Panneau latéral flottant (ancres + undo/redo) ── */}
       {adminTab === 'stories' && activeSegments.length > 0 && (
         <div style={{
@@ -3307,11 +3336,12 @@ function AdminPage() {
           {[
             { ref: refTop,          label: 'Haut',        icon: '⬆' },
             { ref: refTimeline,     label: 'Timeline',    icon: '▦'  },
+            { go: () => setIsDirectionOpen(true), label: 'Direction', icon: '🎨' },
             { ref: refOrchestration,label: 'Publication', icon: '🎼' },
-          ].map(({ ref, label, icon }, i, arr) => (
+          ].map(({ ref, go, label, icon }, i, arr) => (
             <button
               key={label}
-              onClick={() => ref.current?.scrollIntoView({ behavior: 'instant', block: 'start' })}
+              onClick={go || (() => ref.current?.scrollIntoView({ behavior: 'instant', block: 'start' }))}
               title={label}
               style={{
                 display: 'flex',

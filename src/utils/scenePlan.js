@@ -1,8 +1,10 @@
 // Plan des scènes (étape 3a, 24/12/2026) : écrit par Claude pendant la mise en forme, transmis à
 // l'orchestration pour que le son réponde à l'image. Rangé sur le premier segment (donc dans les
 // brouillons, l'historique et chaque partie d'une série) et retiré à la publication.
+// Les marques de l'auteur (_mark, _note : utils/direction.js) sont retirées au même endroit.
 // Il désigne les segments par leur identifiant : ajouter une pause ne le décale pas.
 const KEY = '_scenePlan'
+const PRIVATE = [KEY, '_mark', '_note']
 const text = (v) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, 300) : '')
 const idOf = (seg, i) => (seg && typeof seg === 'object' && seg.id) || `seg_${i}`
 
@@ -24,10 +26,10 @@ export function readScenePlan(raw, segments) {
   return out.slice(0, 40)
 }
 
-function without(seg) {
-  if (!seg || typeof seg !== 'object' || !(KEY in seg)) return seg
+function without(seg, keys = [KEY]) {
+  if (!seg || typeof seg !== 'object' || !keys.some((k) => k in seg)) return seg
   const copy = { ...seg }
-  delete copy[KEY]
+  for (const k of keys) delete copy[k]
   return copy
 }
 
@@ -39,7 +41,7 @@ export function withScenePlan(segments, plan) {
   })
 }
 
-export const stripScenePlan = (segments) => (segments || []).map(without)
+export const stripScenePlan = (segments) => (segments || []).map((seg) => without(seg, PRIVATE))
 
 // Lignes du prompt, avec les numéros d'aujourd'hui. Un segment disparu est ignoré.
 export function scenePlanLines(segments) {

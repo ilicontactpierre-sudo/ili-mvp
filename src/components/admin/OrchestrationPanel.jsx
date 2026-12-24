@@ -10,10 +10,13 @@ import {
 } from '../../utils/orchestrationRange'
 import OrchestrationRangePicker from './OrchestrationRangePicker'
 import { isMusic } from '../../utils/musicZone.js'
+import { COMPOSE_SOUND, isMusicBlock } from '../../utils/composeMusic'
+import { directionLines } from '../../utils/direction'
+import { ExportHandle } from './DirectionStudio'
 
 // Prompt : utils/orchestrationPrompt.js. Signature gardée pour les appels et les tests existants.
-export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range = null, vfxTracks = []) {
-  return buildOrchestrationPrompt(segments, { work: workInfo || {}, range, soundLibrary, vfxTracks })
+export function buildExportPrompt(segments, soundLibrary, workInfo = {}, range = null, vfxTracks = [], direction = null) {
+  return buildOrchestrationPrompt(segments, { author: directionLines(direction, segments, 'son', range), work: workInfo || {}, range, soundLibrary, vfxTracks })
 }
 
 function findSoundById(soundId, soundLibrary) {
@@ -46,6 +49,8 @@ function OrchestrationPanel({
   onSaveToHistory,
   workInfo,
   vfxTracks,
+  direction,
+  exportRef,
 }) {
   const [exportText, setExportText] = useState('')
   const [importJson, setImportJson] = useState('')
@@ -72,13 +77,13 @@ function OrchestrationPanel({
   const handleExport = useCallback(() => {
     if (!segments || segments.length === 0) {
       alert('Aucun segment à exporter.')
-      return
+      return false
     }
 
     const isRange = rangeMode === 'range'
     const text = isRange
-      ? buildExportPrompt(segments, soundLibrary, workInfo, { from: rangeFrom, to: rangeTo, soundTracks }, vfxTracks)
-      : buildExportPrompt(segments, soundLibrary, workInfo, null, vfxTracks)
+      ? buildExportPrompt(segments, soundLibrary, workInfo, { from: rangeFrom, to: rangeTo, soundTracks }, vfxTracks, direction)
+      : buildExportPrompt(segments, soundLibrary, workInfo, null, vfxTracks, direction)
     setExportText(text)
     setGeneratedRange(isRange
       ? { from: rangeFrom, to: rangeTo, fingerprint: rangeFingerprint(segments, { from: rangeFrom, to: rangeTo }), at: new Date() }
@@ -98,7 +103,8 @@ function OrchestrationPanel({
       setCopyStatus('copied')
       setTimeout(() => setCopyStatus('idle'), 2500)
     })
-  }, [segments, soundLibrary, workInfo, rangeMode, rangeFrom, rangeTo, soundTracks, vfxTracks])
+    return isRange ? `segments ${rangeFrom} à ${rangeTo}` : true
+  }, [segments, soundLibrary, workInfo, rangeMode, rangeFrom, rangeTo, soundTracks, vfxTracks, direction])
 
   // ── Diagnostic ───────────────────────────────────────────────────────────
   const handleDiagnose = useCallback(() => {
@@ -159,6 +165,7 @@ function OrchestrationPanel({
     const found = []
     const missing = []
     const outOfRange = []
+    const compose = []
     soundsRaw.forEach((block, idx) => {
       // Tranche : un bloc qui sort de la tranche (contexte compris) n'est pas appliqué.
       if (generatedRange && !blockInRange(block, generatedRange)) {
@@ -193,6 +200,7 @@ function OrchestrationPanel({
         }
         return
       }
+      if (isMusicBlock(block)) { compose.push({ index: idx, block }); return }
       const name = block.keyword || (Array.isArray(block.search) ? block.search[block.search.length - 1] : block.search)
       if (!name) {
         missing.push({ index: idx, keyword: '(manquant)', reason: 'Ni mot-clé ni requête', type: block.type, block })
@@ -213,7 +221,7 @@ function OrchestrationPanel({
         })
       }
     })
-    setDiagnosis({ found, missing, pauses: validPauses, invalidPauses, parsed: soundsRaw, outOfRange, range: generatedRange })
+    setDiagnosis({ found, missing, compose, pauses: validPauses, invalidPauses, parsed: soundsRaw, outOfRange, range: generatedRange })
   }, [importJson, soundLibrary, segments, soundLibraryReady, generatedRange])
 
   // ── Application ───────────────────────────────────────────────────────────
@@ -339,7 +347,7 @@ function OrchestrationPanel({
       if (!start || !end) return null
       // Couche « music » de l'orchestration : étiquetée musique, rangée dans la zone Musique
       // (règle validée par Pierre le 09/12/2026 ; le reste, nappes comprises, reste bruitage)
-      const music = (block.layer || block.type) === 'music' || (!block.layer && block.type === 'musique')
+      const music = isMusicBlock(block)
       const col = findFreeColumn(start.idx, end.idx, music)
       const segmentText = (() => {
         const seg = workingSegments[start.idx]
@@ -389,6 +397,10 @@ function OrchestrationPanel({
     diagnosis.missing.forEach(({ block, ghostSound }) => {
       if (!block || !ghostSound) return
       const track = buildTrack(ghostSound, block, true, true)
+      if (track) newTracks.push(track)
+    })
+    ;(diagnosis.compose || []).forEach(({ block }) => {
+      const track = buildTrack(COMPOSE_SOUND, block, true, true)
       if (track) newTracks.push(track)
     })
     if (newTracks.length === 0 && pausesToInsert.length === 0) { setApplyStatus('error'); return }
@@ -488,6 +500,7 @@ function OrchestrationPanel({
 
   return (
     <div style={s.container}>
+      {exportRef && <ExportHandle handle={exportRef} run={handleExport} />}
       <div style={s.title}>🎼 Orchestration automatique (Claude)</div>
 
       {/* ── Stats bibliothèque ── */}
@@ -671,6 +684,19 @@ function OrchestrationPanel({
               </div>
             )}
 
+            {/* Musiques à composer */}
+            {diagnosis.compose?.length > 0 && (
+              <div style={{ ...s.diagBox('ok'), marginTop: '0.5rem' }}>
+                <div style={s.diagTitle('ok')}>♪ {diagnosis.compose.length} musique(s) à composer</div>
+                {diagnosis.compose.map(({ block }, i) => (
+                  <div key={i} style={s.diagItem}>
+                    <strong style={{ color: 'rgba(255,255,255,0.75)' }}>[{block.startSegment}→{block.endSegment}]</strong> {block.brief || block.note || block.keyword}
+                  </div>
+                ))}
+                <div style={{ ...s.diagItem, opacity: 0.8 }}>Chaque bloc attendra dans la timeline, avec son prompt Suno prêt à copier.</div>
+              </div>
+            )}
+
             {/* Sons manquants */}
             {diagnosis.missing.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
@@ -726,7 +752,7 @@ function OrchestrationPanel({
             )}
 
             {/* Bouton appliquer */}
-            {(diagnosis.found.length > 0 || diagnosis.missing.some(m => m.ghostSound)) && (
+            {(diagnosis.found.length > 0 || diagnosis.compose?.length > 0 || diagnosis.missing.some(m => m.ghostSound)) && (
               <div style={{ ...s.row, marginTop: '1rem' }}>
                 <button
                   onClick={handleApply}
@@ -734,7 +760,7 @@ function OrchestrationPanel({
                   style={diagnosisStale ? { ...s.btn('success'), opacity: 0.35, cursor: 'not-allowed' } : s.btn('success')}
                 >
                   ✦ Appliquer{diagnosis.found.length > 0 ? ` ${diagnosis.found.length} bloc(s)` : ''}
-                  {diagnosis.missing.some(m => m.ghostSound) ? ` + ${diagnosis.missing.filter(m => m.ghostSound).length} grisé(s)` : ''} sur la timeline
+                  {diagnosis.missing.some(m => m.ghostSound) ? ` + ${diagnosis.missing.filter(m => m.ghostSound).length} grisé(s)` : ''}{diagnosis.compose?.length > 0 ? ` + ${diagnosis.compose.length} musique(s)` : ''} sur la timeline
                 </button>
               </div>
             )}
@@ -746,7 +772,7 @@ function OrchestrationPanel({
           <div style={{ ...s.diagBox('ok'), marginTop: '0.75rem' }}>
             <div style={s.diagTitle('ok')}>✓ Orchestration appliquée</div>
             <div style={s.diagItem}>
-              {diagnosis.found.length} bloc(s) ajouté(s). Tu peux modifier chaque bloc manuellement.
+              {diagnosis.found.length} bloc(s) ajouté(s){diagnosis.compose?.length > 0 ? `, ${diagnosis.compose.length} musique(s) à composer` : ''}. Tu peux modifier chaque bloc manuellement.
             </div>
             <button onClick={handleReset} style={{ ...s.btn(), marginTop: '0.75rem' }}>
               Nouvelle orchestration

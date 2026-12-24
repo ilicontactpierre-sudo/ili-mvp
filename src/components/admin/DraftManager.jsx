@@ -16,6 +16,7 @@ function DraftManager({
   soundTracks,
   vfxTracks,
   seuil = [],
+  direction = null,
   isSerial = false,
   parts = [],
   masterVolume = 1,
@@ -52,7 +53,7 @@ function DraftManager({
   const snapshotDataRef = useRef({})
   snapshotDataRef.current = {
     title, author, slug, bookUrl, mood, genre, description,
-    segments, soundTracks, vfxTracks, seuil, isSerial, parts, masterVolume, pastedText,
+    segments, soundTracks, vfxTracks, seuil, direction, isSerial, parts, masterVolume, pastedText,
     openedFromPublished,
     base: workBase || slug,
   }
@@ -176,6 +177,7 @@ function DraftManager({
       soundTracks: d.isSerial ? [] : (d.soundTracks || []),
       vfxTracks:   d.isSerial ? [] : (d.vfxTracks   || []),
       seuil:       d.isSerial ? [] : (d.seuil        || []),
+      ...(d.direction ? { direction: d.direction } : {}),
       isSerial:    d.isSerial,
       parts:       d.isSerial ? d.parts : [],
     }
@@ -280,19 +282,19 @@ function DraftManager({
   // Le brouillon trouvé est examiné 1 s après le dernier changement affiché (le temps
   // que l'histoire chargée soit entièrement en place).
   useEffect(() => {
-    const deps = [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
+    const deps = [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, direction, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
     const changed = depsChanged(settleDepsRef.current, deps)
     settleDepsRef.current = deps
     if (!changed) return
     if (settledRef.current) return
     if (settleTimerRef.current) clearTimeout(settleTimerRef.current)
     settleTimerRef.current = setTimeout(settleDraft, 1000)
-  }, [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
+  }, [draftKey, openNonce, segments, soundTracks, vfxTracks, seuil, direction, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, settleDraft])
   // Sauvegarde auto au plus 30 s après la PREMIÈRE modification non sauvegardée,
   // même si les modifications continuent (avant : 30 s après la dernière).
   // Une écriture ratée est retentée 30 s plus tard, même sans nouvelle modification.
   useEffect(() => {
-    const deps = [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
+    const deps = [segments, soundTracks, vfxTracks, seuil, direction, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText]
     const changed = depsChanged(saveDepsRef.current, deps)
     saveDepsRef.current = deps
     if (!changed) return
@@ -311,7 +313,7 @@ function DraftManager({
     }
     autoSaveTimerRef.current = setTimeout(tick, 30000)
     autoSaveDueRef.current = Date.now() + 30000
-  }, [segments, soundTracks, vfxTracks, seuil, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft, createSnapshot])
+  }, [segments, soundTracks, vfxTracks, seuil, direction, parts, isSerial, title, author, slug, bookUrl, mood, genre, description, masterVolume, pastedText, saveAutoDraft, createSnapshot])
   useEffect(() => {
     function handleBeforeUnload() { saveAutoDraft() }
     window.addEventListener('beforeunload', handleBeforeUnload)

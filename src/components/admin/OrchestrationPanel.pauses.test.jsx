@@ -28,10 +28,11 @@ const sound = { id: 'snd_rain', label: 'Pluie', url: 'https://example.test/pluie
 const makeSegments = (n) => Array.from({ length: n }, (_, i) => ({ id: `s${i + 1}`, text: `phrase ${i + 1}` }))
 
 // Appelle « Appliquer » avec un diagnostic déjà prêt, comme après « 🔍 Analyser ».
-function apply({ segments, blocks, pauses }) {
+function apply({ segments, blocks, pauses, compose = [] }) {
   const diagnosis = {
     found: blocks.map((block) => ({ block, sound, keyword: block.keyword, type: block.type })),
     missing: [],
+    compose: compose.map((block) => ({ block })),
     pauses,
     invalidPauses: [],
   }
@@ -61,6 +62,15 @@ describe('Appliquer : pauses proposées par Claude', () => {
     expect(start).toBeGreaterThan(-1)
     const tag = src.slice(start, src.indexOf('/>', start))
     expect(tag).toMatch(/onSegmentsChange=\{setActiveSegments\}/)
+  })
+
+  it('une musique attend dans la zone Musique, muette, avec son prompt Suno', () => {
+    const { newTracks } = apply({
+      segments: makeSegments(10), blocks: [], pauses: [],
+      compose: [{ layer: 'music', startSegment: 3, endSegment: 6, volume: 0.3, loop: true, keyword: 'cello', sunoPrompt: 'Slow solo cello' }],
+    })
+    expect(newTracks).toHaveLength(1)
+    expect(newTracks[0]).toMatchObject({ soundId: 'musique-a-composer', category: 'music', muted: true, broken: true, startSegmentId: 's3', endSegmentId: 's6', _orchestrationSunoPrompt: 'Slow solo cello' })
   })
 
   it('insère la pause au bon endroit, avec la durée, l’intention et la note de Claude', () => {

@@ -3,6 +3,8 @@ import { VFX_TYPES } from './constants'
 import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
 import { replySections } from '../../utils/claudeReply'
 import { readScenePlan, withScenePlan } from '../../utils/scenePlan'
+import { directionLines, unquoteVoices } from '../../utils/direction'
+import { ExportHandle } from './DirectionStudio'
 import {
   checkTextIntact, repairInlineTags, mapFontFamily, formattingFingerprint, fingerprintDiffers, readableText,
 } from '../../utils/formattingImport'
@@ -65,14 +67,14 @@ function Proposals({ diagnosis, s }) {
       {notes.length > 0 && (
         <div style={box}>
           <div style={s.diagTitle('warn')}>✱ {notes.length} note(s) encore visible(s) par le lecteur</div>
-          {notes.map((n) => <div key={n.segment} style={s.diagItem}><strong style={strong}>Segment {n.segment}</strong> {n.text} — à remplacer par un jeu, ou à supprimer</div>)}
+          {notes.map((n) => <div key={n.segment} style={s.diagItem}><strong style={strong}>Segment {n.segment}</strong> {n.text} — à remplacer par un jeu, ou à transformer en indication dans la Direction artistique</div>)}
         </div>
       )}
     </>
   )
 }
 
-function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo }) {
+function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo, direction, exportRef }) {
   const [exportText, setExportText] = useState('')
   const [importText, setImportText] = useState('')
   const [showImport, setShowImport] = useState(false)
@@ -86,9 +88,9 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
   const handleExport = useCallback(() => {
     if (!segments || segments.length === 0) {
       alert('Aucun segment à exporter.')
-      return
+      return false
     }
-    const text = buildFormattingExportPrompt(segments, { work: workInfo || {} })
+    const text = buildFormattingExportPrompt(segments, { work: workInfo || {}, author: directionLines(direction, segments, 'image') })
     setExportText(text)
     setPromptFingerprint(formattingFingerprint(segments))
     navigator.clipboard.writeText(text).then(() => {
@@ -105,7 +107,8 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       setCopyStatus('copied')
       setTimeout(() => setCopyStatus('idle'), 2500)
     })
-  }, [segments])
+    return true
+  }, [segments, workInfo, direction])
   // ── Diagnostic ──────────────────────────────────────────────────────────
   const handleDiagnose = useCallback(() => {
     setImportError('')
@@ -242,7 +245,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       const seg = workingSegments[idx]
       if (!seg) return
       const base = typeof seg === 'string' ? { text: seg } : { ...seg }
-      base.text = mod.newText
+      base.text = unquoteVoices(mod.newText, direction)
       if (mod.bold !== undefined) base.bold = mod.bold
       if (mod.italic !== undefined) base.italic = mod.italic
       if (mod.underline !== undefined) base.underline = mod.underline
@@ -253,7 +256,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
     onSegmentsChange(withScenePlan(workingSegments, diagnosis.plan))
     if (onSaveToHistory) onSaveToHistory()
     setApplyStatus('success')
-  }, [diagnosis, segments, onSegmentsChange, onSaveToHistory])
+  }, [diagnosis, segments, direction, onSegmentsChange, onSaveToHistory])
   const handleReset = () => {
     setImportText('')
     setDiagnosis(null)
@@ -319,6 +322,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
   const canExport = segments && segments.length > 0
   return (
     <div style={s.container}>
+      {exportRef && <ExportHandle handle={exportRef} run={handleExport} />}
       <div style={s.title}>✎ Mise en forme automatique (Claude)</div>
       <div style={{ marginBottom: '1rem' }}>
         <span style={s.stat}>📝 {segments?.length || 0} segments</span>

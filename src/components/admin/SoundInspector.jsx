@@ -7,6 +7,7 @@ import { Howl } from 'howler'
 import SoundBlockPanel from './SoundBlockPanel'
 import { VFX_TYPES, getVolumeColor } from './constants'
 import { buildSegmentIndex, buildSoundLookup } from '../../utils/timelineRows'
+import { isToCompose } from '../../utils/composeMusic'
 import { soundsOnSegment, vfxOnSegment, soundSummary, isGhostTrack } from '../../utils/segmentInspector'
 import { warmUp } from '../../utils/soundRankClient'
 import { playableUrl, howlFormat, isDiskSupported, linkedFolderName, restoreDisk, linkDisk, onDiskChange } from '../../utils/diskAccess'
@@ -111,7 +112,8 @@ export default function SoundInspector({
     const sound = soundOf(track)
     const ghost = isGhostTrack(track)
     const c = trackColor(track)
-    const name = sound?.label || track.soundId || 'Son'
+    const compose = isToCompose(track)
+    const name = compose ? (track._orchestrationLeitmotiv || 'Musique') : sound?.label || track.soundId || 'Son'
     return (
       <div key={track.id} style={{ margin: '0 8px 6px', borderRadius: '10px', background: open ? '#202126' : '#1c1d21', border: `1px solid ${open ? '#3a3c42' : '#25272c'}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '9px', padding: '6px 4px 6px 10px' }}>
@@ -124,7 +126,7 @@ export default function SoundInspector({
             style={{ flex: 1, minWidth: 0, border: 0, background: 'transparent', padding: 0, color: '#ececef', textAlign: 'left', font: 'inherit', cursor: 'pointer' }}>
             <span style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</span>
             <span style={{ display: 'block', fontSize: '0.72rem', color: ghost ? '#f0b860' : '#8e9198', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {ghost ? (track._orchestrationBrief || track._orchestrationKeyword || track._orchestrationSearch ? 'À trouver' : 'Son introuvable') : soundSummary(track, from, to)}
+              {compose ? '♪ À composer' : ghost ? (track._orchestrationBrief || track._orchestrationKeyword || track._orchestrationSearch ? 'À trouver' : 'Son introuvable') : soundSummary(track, from, to)}
             </span>
           </button>
           <button type="button" aria-label={`Écouter ${name}`} disabled={ghost || !(sound?.url || sound?.localPath)} onClick={() => quickPlay(track)}

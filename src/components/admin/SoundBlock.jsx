@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
+import { isToCompose } from '../../utils/composeMusic'
 import { createPortal } from 'react-dom'
 import { CATEGORY_COLORS, SEGMENT_HEIGHT, COLUMN_WIDTH, COLUMN_COUNT, AUTOMATION_FADE_STEPS, getVolumeColor } from './constants'
 
@@ -738,7 +739,7 @@ function SoundBlock({
         width: '100%', position: 'relative', zIndex: 1,
         pointerEvents: 'none',
       }}>
-        {sound ? sound.label.substring(0, 15) : soundTrack.soundId}
+        {sound ? sound.label.substring(0, 15) : isToCompose(soundTrack) ? '♪ À composer' : soundTrack.soundId}
       </div>
 
       {/* Tooltip fade — portail, sous le curseur, au-dessus de tout */}

@@ -51,6 +51,7 @@ export function contentSignature(s) {
     segments: s.segments || [], soundTracks: s.soundTracks || [], vfxTracks: s.vfxTracks || [],
     seuil: s.seuil || [], isSerial: Boolean(s.isSerial), parts: s.parts || [],
     masterVolume: s.masterVolume ?? 1, pastedText: s.pastedText || '',
+    direction: s.direction || undefined, // absent des anciens brouillons
   })
 }
 
