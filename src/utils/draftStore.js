@@ -328,6 +328,67 @@ export function lastWork(storage, currentBase) {
   return listOtherWorks(storage, currentBase)[0] || null
 }
 
+// ── Dupliquer une histoire (26/12/2026) ─────────────────────────────────────
+// La copie est un travail à part : sa propre base, son titre et son slug. Sauvegarder,
+// modifier ou publier la copie ne touche donc jamais l'original.
+export const slugify = (...parts) => parts.filter(Boolean)
+  .map(t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ /g, '-').replace(/[^a-z0-9-]/g, ''))
+  .join('-')
+
+const numbered = (name, taken, join) => {
+  if (!taken.has(name)) return name
+  let n = 2
+  while (taken.has(`${name}${join}${n}`)) n++
+  return `${name}${join}${n}`
+}
+
+// « Brooklyn » → « Brooklyn TEST », puis « Brooklyn TEST 2 »… (une copie de copie garde un seul TEST)
+export function copyTitle(title, takenTitles = []) {
+  const root = (title || 'Sans titre').trim().replace(/ TEST( \d+)?$/, '')
+  return numbered(`${root} TEST`, new Set(takenTitles), ' ')
+}
+
+// Écrit la copie dans le stockage. Tout ou rien : stockage plein → { ok: false }, rien n'a bougé.
+export function duplicateWork(storage, snapshot, title, publishedSlugs = [], now = Date.now()) {
+  const taken = new Set([...publishedSlugs, snapshot.slug].filter(Boolean))
+  for (const w of Object.values(ensureWorksIndex(storage))) for (const s of (Array.isArray(w.slugs) ? w.slugs : [])) taken.add(s)
+  const base = newWorkBase(now)
+  const copy = { ...snapshot, title, slug: numbered(slugify(snapshot.author, title) || 'copie', taken, '-'), savedAt: new Date(now).toISOString() }
+  try {
+    storage.setItem(draftKeys(base).draft, JSON.stringify(copy))
+  } catch (err) {
+    return { ok: false, error: isQuotaError(err) ? 'quota' : 'write' }
+  }
+  touchWork(storage, base, copy, now)
+  return { ok: true, base, snapshot: copy }
+}
+
+// Supprime tout un travail de ce navigateur (jamais une histoire publiée).
+export function deleteWork(storage, base) {
+  const keys = draftKeys(base)
+  for (const k of [keys.draft, keys.history, keys.aside]) storage.removeItem(k)
+  const works = readWorks(storage)
+  delete works[base]
+  writeWorks(storage, works)
+}
+
+// « 🧹 » : les anciennes versions des AUTRES histoires. Chacune garde son brouillon et sa dernière
+// version : plus aucune histoire ne peut disparaître en faisant de la place.
+export function oldVersionsPlan(storage, currentBase) {
+  const plan = { entries: [], count: 0, bytes: 0 }
+  for (const base of Object.keys(ensureWorksIndex(storage))) {
+    if (base === currentBase) continue
+    const key = draftKeys(base).history
+    const list = readJson(storage, key)
+    if (!Array.isArray(list) || list.length < 2) continue
+    const keep = JSON.stringify([list.find(v => !isDraftEntry(v)) || list[0]])
+    plan.entries.push([key, keep])
+    plan.count += list.length - 1
+    plan.bytes += (storage.getItem(key) || '').length - keep.length
+  }
+  return plan
+}
+
 // Ce qu'on rouvre d'un travail : son brouillon, sinon la mise de côté, sinon sa dernière version.
 export function workSnapshotToOpen(summary) {
   return summary?.draft || summary?.aside || summary?.latestVersion || null

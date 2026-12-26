@@ -9,6 +9,7 @@ import {
   WORKS_KEY, newWorkBase, isLegacySlugBase, readWorks, workSummary, ensureWorksIndex, findWorkForSlug,
   touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay, normalizeVersions, updateVersions, rememberSlug,
   isDraftEntry, nextVersionName, filterVersions, userContentSignature,
+  copyTitle, duplicateWork, deleteWork, oldVersionsPlan,
 } from './draftStore.js'
 
 // Faux stockage : peut refuser les écritures (stockage plein) sur certaines clés.
@@ -631,5 +632,54 @@ describe('voyant : la correction automatique des sons n’est pas une modificati
     expect(dm).toContain('baselineSigRef.current = userContentSignature(current)')
     const ms = dm.slice(dm.indexOf('const markSaved = useCallback'), dm.indexOf('const markFailed'))
     expect(ms).toContain('baselineSigRef.current = userContentSignature(')
+  })
+})
+
+describe('dupliquer une histoire (26/12/2026)', () => {
+  const work = () => fakeStorage({
+    'ili_draft_@orig': JSON.stringify(snap(3, 'Original', { title: 'Brooklyn', author: 'Pierre T', slug: 'pierre-t-brooklyn' })),
+    'ili_history_@orig': JSON.stringify([{ id: 'v1', name: 'Version 1', ...snap(3) }]),
+  })
+  it('la copie est à part : base, titre et slug nouveaux ; l’original ne bouge pas', () => {
+    const st = work()
+    const before = [st.getItem('ili_draft_@orig'), st.getItem('ili_history_@orig')]
+    const res = duplicateWork(st, JSON.parse(before[0]), 'Brooklyn TEST')
+    expect(res.ok).toBe(true)
+    expect(res.snapshot).toMatchObject({ title: 'Brooklyn TEST', slug: 'pierre-t-brooklyn-test' })
+    expect(res.snapshot.segments).toEqual(JSON.parse(before[0]).segments)
+    expect(JSON.parse(st.getItem(draftKeys(res.base).draft)).title).toBe('Brooklyn TEST')
+    expect([st.getItem('ili_draft_@orig'), st.getItem('ili_history_@orig')]).toEqual(before)
+    expect(listOtherWorks(st, null)).toHaveLength(2)
+  })
+  it('jamais le slug d’une histoire publiée ou d’un autre travail', () => {
+    const st = work()
+    const s = snap(1, 'P', { author: 'Pierre T', slug: 'pierre-t-brooklyn' })
+    expect(duplicateWork(st, s, 'Brooklyn', []).snapshot.slug).toBe('pierre-t-brooklyn-2')
+    expect(duplicateWork(st, s, 'Brooklyn', ['pierre-t-brooklyn-3']).snapshot.slug).toBe('pierre-t-brooklyn-4')
+    expect(duplicateWork(st, { ...s, author: '' }, '!!').snapshot.slug).toBe('copie')
+  })
+  it('stockage plein : rien n’est créé', () => {
+    const st = fakeStorage({ a: '1' }, { full: (k) => k.startsWith('ili_draft_') })
+    expect(duplicateWork(st, snap(2), 'X')).toEqual({ ok: false, error: 'quota' })
+    expect([...st.map.keys()].filter(k => k.startsWith('ili_draft_'))).toEqual([])
+  })
+  it('noms proposés', () => {
+    expect(copyTitle('Brooklyn')).toBe('Brooklyn TEST')
+    expect(copyTitle('Brooklyn TEST', ['Brooklyn', 'Brooklyn TEST'])).toBe('Brooklyn TEST 2')
+  })
+  it('supprimer une copie ne touche qu’à elle', () => {
+    const st = work()
+    const res = duplicateWork(st, snap(1), 'Copie')
+    deleteWork(st, res.base)
+    expect(listOtherWorks(st, null).map(w => w.base)).toEqual(['@orig'])
+  })
+  it('🧹 : chaque histoire garde son brouillon et sa dernière vraie version', () => {
+    const st = work()
+    st.setItem('ili_history_@orig', JSON.stringify([
+      { id: 'b', kind: 'aside', name: 'Brouillon mis de côté', ...snap(1) }, { id: 'v2', name: 'Version 2', ...snap(2) }, { id: 'v1', name: 'Version 1', ...snap(3) }]))
+    const plan = oldVersionsPlan(st, '@autre')
+    expect(plan.count).toBe(2)
+    expect(JSON.parse(plan.entries[0][1]).map(v => v.id)).toEqual(['v2'])
+    expect(oldVersionsPlan(st, '@orig').count).toBe(0)
   })
 })

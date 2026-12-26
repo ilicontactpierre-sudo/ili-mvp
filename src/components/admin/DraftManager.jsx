@@ -3,6 +3,7 @@ import {
   draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS,
   copyFileName, depsChanged, hasContent, touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay,
   normalizeVersions, updateVersions, isDraftEntry, nextVersionName, filterVersions, userContentSignature,
+  copyTitle, duplicateWork, deleteWork, oldVersionsPlan,
 } from '../../utils/draftStore.js'
 function DraftManager({
   title,
@@ -363,7 +364,7 @@ function DraftManager({
       alert(
         "Impossible de sauvegarder : le stockage local de ton navigateur est plein.\n\n" +
         "Utilise le bouton 🧹 à côté de \"Versions\" pour libérer de l'espace " +
-        "(supprime les brouillons des autres histoires — celle-ci n'est pas touchée), " +
+        "(supprime les anciennes versions des autres histoires, celle-ci n'est pas touchée), " +
         "ou supprime quelques versions existantes dans la liste."
       )
       return
@@ -424,39 +425,71 @@ function DraftManager({
       setVersions(updateVersions(localStorage, draftKeys(base), list => list.filter(x => x.id !== v.id)))
     } catch (err) { console.error(err) }
   }
-  // Libère de l'espace en supprimant les brouillons/versions des AUTRES
-  // histoires (jamais celle en cours d'édition) — corrige le
-  // QuotaExceededError causé par l'accumulation de tests précédents.
+  // Fait de la place sans jamais supprimer une histoire : seules les anciennes versions
+  // des AUTRES histoires partent (voir oldVersionsPlan).
   const handleCleanupOtherStories = () => {
     try {
-      const keysToRemove = []
-      let bytesFreed = 0
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i)
-        if (!key) continue
-        const isOurs = key.startsWith('ili_draft_') || key.startsWith('ili_history_')
-        if (!isOurs) continue
-        if (key === draftKey || key === versionsKey) continue
-        const value = localStorage.getItem(key) || ''
-        bytesFreed += value.length
-        keysToRemove.push(key)
+      const plan = oldVersionsPlan(localStorage, base)
+      if (plan.count === 0) {
+        alert("Aucune ancienne version à nettoyer.\n\nPour gagner de la place, supprime une copie dont tu n'as plus besoin : Versions › Autres travaux › 🗑.")
+        return false
       }
-      if (keysToRemove.length === 0) {
-        alert("Aucune donnée d'autres histoires à nettoyer.")
-        return
-      }
-      const approxKB = Math.round(bytesFreed / 1024)
+      const approxKB = Math.max(1, Math.round(plan.bytes / 1024))
       if (!window.confirm(
-        `Supprimer les brouillons/versions locaux de ${keysToRemove.length} autre(s) histoire(s) (~${approxKB} Ko) ?\n\n` +
-        `Cette histoire-ci n'est pas touchée. Action irréversible, mais rien de publié n'est affecté.`
-      )) return
-      keysToRemove.forEach(k => localStorage.removeItem(k))
-      alert(`${keysToRemove.length} entrée(s) supprimée(s) (~${approxKB} Ko libérés). Tu peux réessayer de sauvegarder.`)
+        `Supprimer ${plan.count} ancienne(s) version(s) de tes autres histoires (~${approxKB} Ko) ?\n\n` +
+        `Chaque histoire garde son brouillon et sa dernière version. Celle-ci n'est pas touchée, ni rien de publié.`
+      )) return false
+      plan.entries.forEach(([key, keep]) => localStorage.setItem(key, keep))
+      alert(`~${approxKB} Ko libérés. Tu peux réessayer de sauvegarder.`)
       return true
     } catch (err) {
       alert('Erreur lors du nettoyage : ' + err.message)
     }
     return false
+  }
+  // ── Dupliquer : une copie à part, ouverte aussitôt ; l'original est sauvegardé d'abord ──
+  const [copyName, setCopyName] = useState(null) // null : fermé
+  const [copyError, setCopyError] = useState('')
+  const copyRef = useRef(null)
+  const startCopy = () => {
+    if (copyName !== null) { setCopyName(null); return }
+    let titles = []
+    try { titles = listOtherWorks(localStorage, null).map(w => w.title) } catch { /* stockage illisible */ }
+    setCopyError('')
+    setCopyName(copyTitle(title, titles))
+  }
+  const confirmCopy = async () => {
+    const name = (copyName || '').trim()
+    if (!name) return
+    if (name === (title || '').trim()) { setCopyError('Donne un autre nom que l\'original.'); return }
+    let published = []
+    try {
+      const data = await (await fetch('/stories/index.json')).json()
+      published = (data.stories || data || []).map(s => s.id)
+    } catch { /* hors ligne : les slugs connus ici suffisent */ }
+    if (!saveAutoDraft()) { setCopyError('L\'original n\'a pas pu être sauvegardé : rien n\'a été copié.'); return }
+    const res = duplicateWork(localStorage, createSnapshot({ withPasted: true }), name, published)
+    if (!res.ok) { setCopyError(res.error === 'quota' ? 'Stockage plein : rien n\'a été copié. Fais de la place avec 🧹.' : 'La copie a échoué : rien n\'a changé.'); return }
+    setCopyName(null)
+    setResumeOffer(null)
+    setShowVersions(false)
+    onOpenWork(res.base, res.snapshot)
+    setSaveFeedback('✓ Copie ouverte')
+    setTimeout(() => setSaveFeedback(''), 2500)
+  }
+  useEffect(() => {
+    if (copyName === null) return undefined
+    const out = (e) => { if (!copyRef.current?.contains(e.target)) setCopyName(null) }
+    document.addEventListener('mousedown', out)
+    return () => document.removeEventListener('mousedown', out)
+  }, [copyName])
+  const handleDeleteWork = (w) => {
+    if (!window.confirm(`Supprimer « ${w.title || 'Sans titre'} » de ce navigateur (brouillon et ${w.versionsCount} version(s)) ?\n\nIrréversible. L'histoire ouverte et celles déjà publiées ne sont pas touchées.`)) return
+    try {
+      deleteWork(localStorage, w.base)
+      setOtherWorks(listOtherWorks(localStorage, base))
+      if (resumeOffer?.base === w.base) setResumeOffer(null)
+    } catch (err) { alert('Suppression impossible : ' + err.message) }
   }
   const handleRestoreDraft = () => {
     if (!draftInfo) return
@@ -563,10 +596,41 @@ function DraftManager({
             backgroundColor: saveFeedback ? (saveFeedback.startsWith('❌') ? '#dc3545' : '#28a745') : 'var(--color-primary)',
             color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem'
           }}>{saveFeedback || '💾 Sauvegarder'}</button>
+          {onOpenWork && (
+            <div style={{ position: 'relative' }} ref={copyRef}>
+              <button onClick={startCopy} disabled={!hasContent({ savedAt: 1, isSerial, segments, parts })} aria-expanded={copyName !== null}
+                title="Créer une copie à part pour essayer, sans toucher à celle-ci" style={{
+                  padding: '0.25rem 0.75rem', backgroundColor: 'var(--color-bg-accent)',
+                  color: 'var(--color-text)', border: '1px solid var(--color-border)',
+                  borderRadius: '4px', cursor: 'pointer', fontSize: '0.875rem', whiteSpace: 'nowrap'
+                }}>⧉ Dupliquer</button>
+              {copyName !== null && (
+                <form onSubmit={(e) => { e.preventDefault(); confirmCopy() }} onKeyDown={(e) => { if (e.key === 'Escape') setCopyName(null) }} style={{
+                  position: 'absolute', top: '100%', right: 0, marginTop: '0.4rem', width: '320px', padding: '1rem',
+                  backgroundColor: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: '8px',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.35)', zIndex: 1000
+                }}>
+                  <label htmlFor="copy-name" style={{ display: 'block', fontWeight: 600, marginBottom: '0.5rem', color: 'var(--color-text)' }}>Nom de la copie</label>
+                  <input id="copy-name" autoFocus onFocus={(e) => e.target.select()} value={copyName} maxLength={120}
+                    onChange={(e) => { setCopyName(e.target.value); setCopyError('') }} style={{
+                      width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.65rem', fontSize: '0.9rem', borderRadius: '6px',
+                      border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text)'
+                    }} />
+                  <p role={copyError ? 'alert' : undefined} style={{ margin: '0.5rem 0 0.8rem', fontSize: '0.8rem', lineHeight: 1.45, color: copyError ? '#ff8a94' : 'var(--color-text-secondary)' }}>
+                    {copyError || 'L\'original est sauvegardé et ne bougera plus. La copie s\'ouvre.'}
+                  </p>
+                  <button type="submit" disabled={!copyName.trim()} style={{
+                    width: '100%', padding: '0.55rem', backgroundColor: 'var(--color-primary)', color: 'white',
+                    border: 'none', borderRadius: '6px', cursor: 'pointer', fontSize: '0.875rem', fontWeight: 600
+                  }}>Créer la copie</button>
+                </form>
+              )}
+            </div>
+          )}
           {/* Nettoyage rapide du stockage — corrige les QuotaExceededError */}
           <button
             onClick={handleCleanupOtherStories}
-            title="Libérer de l'espace de stockage (supprime les brouillons des AUTRES histoires uniquement)"
+            title="Faire de la place : supprime les anciennes versions de tes autres histoires, jamais une histoire entière"
             style={{
               padding: '0.25rem 0.5rem', backgroundColor: 'var(--color-bg)',
               color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)',
@@ -733,6 +797,11 @@ function DraftManager({
                           backgroundColor: 'var(--color-primary)', color: 'white',
                           border: 'none', borderRadius: '4px', cursor: 'pointer'
                         }}>Ouvrir</button>
+                        <button onClick={() => handleDeleteWork(w)} title="Supprimer ce travail de ce navigateur" aria-label={`Supprimer ${w.title || 'Sans titre'}`} style={{
+                          padding: '0.3rem 0.5rem', fontSize: '0.75rem', flexShrink: 0,
+                          backgroundColor: 'rgba(220,53,69,0.12)', color: '#dc3545',
+                          border: '1px solid rgba(220,53,69,0.25)', borderRadius: '4px', cursor: 'pointer'
+                        }}>🗑</button>
                       </div>
                     ))}
                   </div>
