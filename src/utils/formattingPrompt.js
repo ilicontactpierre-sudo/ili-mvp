@@ -68,7 +68,7 @@ Une ambiance se justifie par ce que le texte montre ou fait sentir. Une seule à
 
 ### 5. Jeux
 Un segment où le lecteur agit ou regarde : message_smart (message sur un téléphone), message, image, document, code (digicode), riddle (énigme), timer (minuteur), sequence (remettre dans l'ordre), journal (écrire), crypte (déchiffrer), choice_quiz, choice_branch.
-Propose un jeu seulement si le lecteur y fait le geste du personnage, ou voit ce que le personnage voit. L'auteur le créera lui-même avec les réglages de l'outil, alors reste simple : un expéditeur et un texte pour un message, une photo et sa légende pour une image, un code court et un indice pour un digicode. Pas de mécanique inventée, et rien qui bloque la lecture.
+Propose un jeu seulement si le lecteur y fait le geste du personnage, ou voit ce que le personnage voit. L'application le créera tel que tu le décris, alors reste simple et complet : un expéditeur et un texte pour un message, un code court et un indice pour un digicode. Pour une image, décris la photo : l'auteur la fournira. Pas de mécanique inventée, et rien qui bloque la lecture.
 
 ### 6. Notes de l'auteur
 Un segment écrit entre astérisques, comme *TONNERRE*, est une note pour toi : le lecteur ne doit pas la voir. Réponds-y par un jeu qui remplace le segment. Si un jeu ne convient pas, pose l'effet ou la pause sur le segment voisin, et signale la note dans <script> pour que l'auteur la retire.
@@ -89,7 +89,8 @@ Le bloc <script>, puis ces cinq titres dans cet ordre, chacun suivi d'un tableau
 Texte et ambiances ensemble. "segment" est le début, "endSegment" la fin (le même numéro si un seul segment).
 
 ### JEUX
-[ { "segment": 31, "type": "document", "contenu": "ce que le lecteur voit ou fait", "remplaceLeTexte": true, "justification": "une phrase" } ]
+[ { "segment": 31, "type": "message_smart", "contenu": "ce que le lecteur voit ou fait", "reglages": { "sender": "Maman", "text": "Tu rentres quand ?" }, "remplaceLeTexte": true, "justification": "une phrase" } ]
+"reglages", selon le type : message_smart { sender, text } ; message { text } ; code { answer, prompt, hint } ; riddle { question, answer, hint } ; document { title, body, from, to, date } ; journal { prompt, placeholder } ; timer { seconds, prompt }. Autres types : sans réglages, décris-les dans "contenu".
 "remplaceLeTexte" : true si le jeu prend la place du segment, false s'il vient juste après.
 
 ### PLAN

@@ -3010,6 +3010,8 @@ function AdminPage() {
               workInfo={{ genre: storyGenre, mood: storyMood }}
               direction={storyExtraMeta.direction}
               exportRef={copyFormattingRef}
+              vfxTracks={activeVfxTracks}
+              onVfxTracksChange={setActiveVfxTracks}
             />
           )}
           {/* 5. OrchestrationPanel */}

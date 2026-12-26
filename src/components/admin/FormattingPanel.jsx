@@ -4,6 +4,7 @@ import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
 import { replySections } from '../../utils/claudeReply'
 import { readScenePlan, withScenePlan } from '../../utils/scenePlan'
 import { directionLines, unquoteVoices } from '../../utils/direction'
+import { applyFormatting, gameFromProposal } from '../../utils/formattingApply'
 import { ExportHandle } from './DirectionStudio'
 import {
   checkTextIntact, repairInlineTags, mapFontFamily, formattingFingerprint, fingerprintDiffers, readableText,
@@ -32,40 +33,47 @@ function getSegmentText(seg) {
 // « 40 → 46 », ou « 40 » pour un seul segment.
 const spanLabel = (v) => (v.endSegment && v.endSegment !== v.segment ? `Segments ${v.segment} → ${v.endSegment}` : `Segment ${v.segment}`)
 
-// Ce que Claude propose et que l'auteur pose lui-même : effets, jeux, notes encore visibles.
-function Proposals({ diagnosis, s }) {
+// Effets et jeux proposés. Avant d'appliquer, chacun se décoche (onToggle) ; après, il ne reste
+// que ce que l'application n'a pas pu créer.
+function Proposals({ diagnosis, onToggle, s }) {
   const { validVfx = [], games = [], notes = [] } = diagnosis || {}
   const strong = { color: 'rgba(255,255,255,0.75)' }
-  const box = { ...s.diagBox('warn'), marginTop: '0.5rem' }
+  const box = (type) => ({ ...s.diagBox(type), marginTop: '0.5rem' })
   const excerpt = (v) => v.excerpt && <span style={{ opacity: 0.6 }}> « {v.excerpt}… »</span>
+  const why = (v) => v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>
+  const place = (g) => (g.replaces ? `À la place du segment ${g.segment}` : `Après le segment ${g.segment}`)
+  const ready = games.map((g, i) => ({ g, i })).filter(({ g }) => g.gameMode)
+  const manual = games.filter((g) => !g.gameMode)
+  const row = (list, v, i, body) => (
+    <label key={i} style={{ ...s.diagItem, display: 'flex', gap: '0.5rem', cursor: 'pointer', opacity: v.accepted ? 1 : 0.5 }}>
+      <input type="checkbox" checked={v.accepted} onChange={() => onToggle(list, i)} style={{ flex: 'none', marginTop: '0.2rem' }} />
+      <span>{body}</span>
+    </label>
+  )
   return (
     <>
-      {validVfx.length > 0 && (
-        <div style={box}>
-          <div style={s.diagTitle('warn')}>💡 {validVfx.length} effet(s) visuel(s) à créer dans la timeline</div>
-          {validVfx.map((v, i) => (
-            <div key={i} style={s.diagItem}>
-              <strong style={strong}>{spanLabel(v)}</strong>{excerpt(v)}
-              {' → '}{v.type} ({v.mode}{v.modeWarning ? ' — mode non standard' : ''})
-              {v.justification && <span style={{ opacity: 0.6 }}> — {v.justification}</span>}
-            </div>
-          ))}
+      {onToggle && validVfx.length > 0 && (
+        <div style={box('ok')}>
+          <div style={s.diagTitle('ok')}>✨ {validVfx.length} effet(s) à poser</div>
+          {validVfx.map((v, i) => row('validVfx', v, i, <>
+            <strong style={strong}>{spanLabel(v)}</strong>{excerpt(v)}{' → '}{VFX_TYPES[v.type].label}{v.mode ? ` (${v.modeWarning ? `${v.mode} inconnu, réglage de base` : v.mode})` : ''}{why(v)}
+          </>))}
         </div>
       )}
-      {games.length > 0 && (
-        <div style={box}>
-          <div style={s.diagTitle('warn')}>🎮 {games.length} jeu(x) à créer</div>
-          {games.map((g, i) => (
-            <div key={i} style={s.diagItem}>
-              <strong style={strong}>{g.replaces ? `À la place du segment ${g.segment}` : `Après le segment ${g.segment}`}</strong>{excerpt(g)}
-              {' → '}{g.type} : {g.contenu}
-              {g.justification && <span style={{ opacity: 0.6 }}> — {g.justification}</span>}
-            </div>
-          ))}
+      {onToggle && ready.length > 0 && (
+        <div style={box('ok')}>
+          <div style={s.diagTitle('ok')}>🎮 {ready.length} jeu(x) à créer</div>
+          {ready.map(({ g, i }) => row('games', g, i, <><strong style={strong}>{place(g)}</strong>{excerpt(g)}{' → '}{g.type} : {g.contenu || g.gameMode.text}{why(g)}</>))}
+        </div>
+      )}
+      {manual.length > 0 && (
+        <div style={box('warn')}>
+          <div style={s.diagTitle('warn')}>🎮 {manual.length} jeu(x) à créer toi-même</div>
+          {manual.map((g, i) => <div key={i} style={s.diagItem}><strong style={strong}>{place(g)}</strong>{excerpt(g)}{' → '}{g.type} : {g.contenu}{why(g)}</div>)}
         </div>
       )}
       {notes.length > 0 && (
-        <div style={box}>
+        <div style={box('warn')}>
           <div style={s.diagTitle('warn')}>✱ {notes.length} note(s) encore visible(s) par le lecteur</div>
           {notes.map((n) => <div key={n.segment} style={s.diagItem}><strong style={strong}>Segment {n.segment}</strong> {n.text} — à remplacer par un jeu, ou à transformer en indication dans la Direction artistique</div>)}
         </div>
@@ -74,12 +82,13 @@ function Proposals({ diagnosis, s }) {
   )
 }
 
-function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo, direction, exportRef }) {
+function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo, direction, exportRef, vfxTracks = [], onVfxTracksChange }) {
   const [exportText, setExportText] = useState('')
   const [importText, setImportText] = useState('')
   const [showImport, setShowImport] = useState(false)
   const [diagnosis, setDiagnosis] = useState(null)
   const [applyStatus, setApplyStatus] = useState('idle')
+  const [applied, setApplied] = useState('') // ce qui vient d'être posé
   const [copyStatus, setCopyStatus] = useState('idle')
   const [importError, setImportError] = useState('')
   // Empreinte du texte au moment où le prompt a été généré (étape 1, 10/12/2026)
@@ -175,7 +184,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
         invalidPauses.push({ index: idx, reason: !inRange ? 'afterSegment hors limites' : 'durationMs invalide', raw: p })
       }
     })
-    // ── VFX texte (informationnel uniquement) ──
+    // ── Effets ──
     const validVfx = []
     const invalidVfx = []
     vfxRaw.forEach((v, idx) => {
@@ -190,6 +199,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
           type: v.type,
           mode: v.mode,
           modeWarning: !modeOk,
+          accepted: true,
           justification: v.justification || '',
           // Extrait pour retrouver le segment : son numéro change dès qu'une pause est insérée
           excerpt: readableText(getSegmentText(segments[segNum - 1])).slice(0, 50),
@@ -198,11 +208,13 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
         invalidVfx.push({ index: idx, reason: !inRange ? 'numéro de segment hors limites' : `type "${v.type}" inconnu`, raw: v })
       }
     })
-    // ── Jeux proposés et notes entre astérisques (informationnel) ──
+    // ── Jeux (créés s'ils sont complets) et notes entre astérisques ──
     const games = gamesRaw
       .filter((g) => g && Number(g.segment) >= 1 && Number(g.segment) <= segments.length && g.type)
       .map((g) => ({
         segment: Number(g.segment), type: String(g.type), contenu: String(g.contenu || ''), replaces: g.remplaceLeTexte === true,
+        // Jamais par-dessus un jeu déjà posé.
+        gameMode: g.remplaceLeTexte === true && segments[Number(g.segment) - 1]?.gameMode ? null : gameFromProposal(g), accepted: true,
         justification: String(g.justification || ''), excerpt: readableText(getSegmentText(segments[Number(g.segment) - 1])).slice(0, 50),
       }))
     const notes = segments
@@ -210,53 +222,26 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       .filter((n) => /^\*[^*]+\*$/.test(n.text) && !segments[n.segment - 1]?.gameMode)
     setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx, games, notes, plan: readScenePlan(planRaw, segments) })
   }, [importText, segments, promptFingerprint])
-  const toggleAccepted = (index) => {
-    setDiagnosis(d => d && ({
-      ...d,
-      validSegments: d.validSegments.map((m, j) => (j === index ? { ...m, accepted: !m.accepted } : m)),
-    }))
-  }
+  const toggle = (list, index) => setDiagnosis(d => d && ({ ...d, [list]: d[list].map((m, j) => (j === index ? { ...m, accepted: !m.accepted } : m)) }))
   // ── Application ─────────────────────────────────────────────────────────
   const handleApply = useCallback(() => {
     if (!diagnosis) return
-    // 1. Pauses d'abord (plus grand numéro → plus petit, comme l'insertion
-    //    de pause manuelle), pour ne jamais invalider les positions restantes.
-    const pausesToInsert = (diagnosis.validPauses || []).slice().sort((a, b) => b.afterSegment - a.afterSegment)
-    const workingSegments = [...segments]
-    pausesToInsert.forEach((p, i) => {
-      const pauseSeg = {
-        id: `seg_pause_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`,
-        text: '',
-        pause: p.durationMs,
-        ...(p.transition ? { transition: p.transition } : {}),
-      }
-      workingSegments.splice(p.afterSegment, 0, pauseSeg)
-    })
-    // Remap : un numéro de segment "d'origine" (tel que Claude l'a vu, avant
-    // insertion des pauses) → sa position réelle après insertion.
-    const remap = (originalNum) => {
-      if (pausesToInsert.length === 0) return originalNum
-      const shift = pausesToInsert.filter(p => p.afterSegment < originalNum).length
-      return originalNum + shift
-    }
-    // 2. Appliquer les modifications de texte/formatage sur les bons index
-    diagnosis.validSegments.filter(mod => mod.accepted).forEach(mod => {
-      const idx = remap(mod.segment) - 1
-      const seg = workingSegments[idx]
-      if (!seg) return
-      const base = typeof seg === 'string' ? { text: seg } : { ...seg }
+    const texts = new Map(diagnosis.validSegments.filter(mod => mod.accepted).map(mod => [mod.segment, (base) => {
       base.text = unquoteVoices(mod.newText, direction)
-      if (mod.bold !== undefined) base.bold = mod.bold
-      if (mod.italic !== undefined) base.italic = mod.italic
-      if (mod.underline !== undefined) base.underline = mod.underline
-      if (mod.strikethrough !== undefined) base.strikethrough = mod.strikethrough
-      if (mod.fontFamily !== undefined) base.fontFamily = mod.fontFamily
-      workingSegments[idx] = base
-    })
-    onSegmentsChange(withScenePlan(workingSegments, diagnosis.plan))
+      for (const k of ['bold', 'italic', 'underline', 'strikethrough', 'fontFamily']) if (mod[k] !== undefined) base[k] = mod[k]
+      return base
+    }]))
+    const games = diagnosis.games.filter(g => g.gameMode && g.accepted)
+    const res = applyFormatting({ segments, texts, pauses: diagnosis.validPauses, effects: diagnosis.validVfx.filter(v => v.accepted), games, vfxTracks })
+    onSegmentsChange(withScenePlan(res.segments, diagnosis.plan))
+    if (res.added) onVfxTracksChange(res.vfxTracks)
+    setApplied([
+      texts.size && `${texts.size} segment(s)`, diagnosis.validPauses.length && `${diagnosis.validPauses.length} pause(s)`,
+      res.added && `${res.added} effet(s)`, games.length && `${games.length} jeu(x)`,
+    ].filter(Boolean).join(', '))
     if (onSaveToHistory) onSaveToHistory()
     setApplyStatus('success')
-  }, [diagnosis, segments, direction, onSegmentsChange, onSaveToHistory])
+  }, [diagnosis, segments, direction, vfxTracks, onSegmentsChange, onVfxTracksChange, onSaveToHistory])
   const handleReset = () => {
     setImportText('')
     setDiagnosis(null)
@@ -416,7 +401,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
                           {m.textCheck.suffix}
                         </div>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem', cursor: 'pointer' }}>
-                          <input type="checkbox" checked={!!m.accepted} onChange={() => toggleAccepted(i)} />
+                          <input type="checkbox" checked={!!m.accepted} onChange={() => toggle('validSegments', i)} />
                           Accepter quand même
                         </label>
                       </div>
@@ -457,7 +442,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
                 ))}
               </div>
             )}
-            <Proposals diagnosis={diagnosis} s={s} />
+            <Proposals diagnosis={diagnosis} onToggle={toggle} s={s} />
             {diagnosis.invalidVfx.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
                 <div style={s.diagTitle('warn')}>⚠ {diagnosis.invalidVfx.length} VFX ignoré(s)</div>
@@ -466,13 +451,10 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
                 ))}
               </div>
             )}
-            {/* Bouton appliquer — segments + pauses uniquement (VFX restent informationnels) */}
-            {(diagnosis.validSegments.length > 0 || diagnosis.validPauses.length > 0) && (
+            {(diagnosis.validSegments.length > 0 || diagnosis.validPauses.length > 0 || diagnosis.validVfx.length > 0 || diagnosis.games.some(g => g.gameMode)) && (
               <div style={{ ...s.row, marginTop: '1rem' }}>
                 <button onClick={handleApply} style={s.btn('success')}>
-                  ✦ Appliquer
-                  {diagnosis.validSegments.some(m => m.accepted) ? ` ${diagnosis.validSegments.filter(m => m.accepted).length} segment(s)` : ''}
-                  {diagnosis.validPauses.length > 0 ? ` + ${diagnosis.validPauses.length} pause(s)` : ''}
+                  ✦ Tout appliquer
                 </button>
               </div>
             )}
@@ -483,7 +465,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
           <div style={{ ...s.diagBox('ok'), marginTop: '0.75rem' }}>
             <div style={s.diagTitle('ok')}>✓ Mise en forme appliquée</div>
             <div style={s.diagItem}>
-              Segments et pauses mis à jour.{diagnosis?.plan?.length > 0 ? ' Le plan des scènes sera transmis à l\'orchestration.' : ''}
+              Posé : {applied || 'rien de nouveau'}.{diagnosis?.plan?.length > 0 ? ' Le plan des scènes sera transmis à l\'orchestration.' : ''}
             </div>
             <Proposals diagnosis={diagnosis} s={s} />
             <button onClick={handleReset} style={{ ...s.btn(), marginTop: '0.75rem' }}>
