@@ -215,5 +215,6 @@ export function unquoteVoices(text, direction) {
   const S = '[\\s\\u00a0\\u202f]*'
   return text
     .replace(new RegExp(`(["«“])${S}(</couleur:(#[0-9a-f]{6})\\|[^<>"«»“”]*/>)${S}(["»”])`, 'gi'), (all, _q, tag, hex) => (colors.has(hex.toLowerCase()) ? tag : all))
+    .replace(new RegExp(`(</couleur:(#[0-9a-f]{6})\\|)${S}«${S}([^<>«»]*?)${S}»${S}(/>)`, 'gi'), (all, open, hex, body, end) => (colors.has(hex.toLowerCase()) ? open + body + end : all))
     .replace(new RegExp(`(</couleur:(#[0-9a-f]{6})\\|)${S}["«“]${S}([^<>"«»“”]*?)${S}["»”]${S}(/>)`, 'gi'), (all, open, hex, body, end) => (colors.has(hex.toLowerCase()) ? open + body + end : all))
 }

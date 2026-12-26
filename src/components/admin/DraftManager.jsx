@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { plainCopy } from '../../utils/plainCopy'
 import {
   draftKeys, settlePendingDraft, archiveAsVersion, dropAside, isQuotaError, computeSaveStatus, STATUS_COLORS,
   copyFileName, depsChanged, hasContent, touchWork, listOtherWorks, lastWork, workSnapshotToOpen, formatDay,
@@ -450,13 +451,23 @@ function DraftManager({
   // ── Dupliquer : une copie à part, ouverte aussitôt ; l'original est sauvegardé d'abord ──
   const [copyName, setCopyName] = useState(null) // null : fermé
   const [copyError, setCopyError] = useState('')
+  const [copyPlain, setCopyPlain] = useState(false) // « Texte seul »
   const copyRef = useRef(null)
   const startCopy = () => {
     if (copyName !== null) { setCopyName(null); return }
+    setCopyError('')
+    setCopyPlain(false)
+    setCopyName(proposedName(false))
+  }
+  const proposedName = (plain) => {
     let titles = []
     try { titles = listOtherWorks(localStorage, null).map(w => w.title) } catch { /* stockage illisible */ }
-    setCopyError('')
-    setCopyName(copyTitle(title, titles))
+    return copyTitle(title, titles, plain ? 'VIERGE' : 'TEST')
+  }
+  // Le nom proposé suit le choix, sauf si l'auteur l'a déjà changé.
+  const chooseCopy = (plain) => {
+    if (copyName === proposedName(copyPlain)) setCopyName(proposedName(plain))
+    setCopyPlain(plain)
   }
   const confirmCopy = async () => {
     const name = (copyName || '').trim()
@@ -468,7 +479,7 @@ function DraftManager({
       published = (data.stories || data || []).map(s => s.id)
     } catch { /* hors ligne : les slugs connus ici suffisent */ }
     if (!saveAutoDraft()) { setCopyError('L\'original n\'a pas pu être sauvegardé : rien n\'a été copié.'); return }
-    const res = duplicateWork(localStorage, createSnapshot({ withPasted: true }), name, published)
+    const res = duplicateWork(localStorage, copyPlain ? plainCopy(createSnapshot({ withPasted: true })) : createSnapshot({ withPasted: true }), name, published)
     if (!res.ok) { setCopyError(res.error === 'quota' ? 'Stockage plein : rien n\'a été copié. Fais de la place avec 🧹.' : 'La copie a échoué : rien n\'a changé.'); return }
     setCopyName(null)
     setResumeOffer(null)
@@ -616,6 +627,14 @@ function DraftManager({
                       width: '100%', boxSizing: 'border-box', padding: '0.55rem 0.65rem', fontSize: '0.9rem', borderRadius: '6px',
                       border: '1px solid var(--color-border)', backgroundColor: 'var(--color-bg-secondary)', color: 'var(--color-text)'
                     }} />
+                  <div role="radiogroup" aria-label="Que copier ?" style={{ marginTop: '0.75rem' }}>
+                    {[[false, 'Tout', 'texte, effets, jeux et sons'], [true, 'Texte seul', 'le découpage, sans mise en scène. Gardés : images, vidéos, réglage du volume']].map(([plain, label, hint]) => (
+                      <label key={label} style={{ display: 'flex', gap: '0.5rem', padding: '0.35rem 0', cursor: 'pointer', fontSize: '0.85rem', lineHeight: 1.4, color: 'var(--color-text)' }}>
+                        <input type="radio" name="copy-kind" checked={copyPlain === plain} onChange={() => chooseCopy(plain)} style={{ flex: 'none', marginTop: '0.2rem' }} />
+                        <span><strong>{label}</strong><span style={{ color: 'var(--color-text-secondary)' }}> : {hint}</span></span>
+                      </label>
+                    ))}
+                  </div>
                   <p role={copyError ? 'alert' : undefined} style={{ margin: '0.5rem 0 0.8rem', fontSize: '0.8rem', lineHeight: 1.45, color: copyError ? '#ff8a94' : 'var(--color-text-secondary)' }}>
                     {copyError || 'L\'original est sauvegardé et ne bougera plus. La copie s\'ouvre.'}
                   </p>

@@ -343,9 +343,9 @@ const numbered = (name, taken, join) => {
 }
 
 // « Brooklyn » → « Brooklyn TEST », puis « Brooklyn TEST 2 »… (une copie de copie garde un seul TEST)
-export function copyTitle(title, takenTitles = []) {
-  const root = (title || 'Sans titre').trim().replace(/ TEST( \d+)?$/, '')
-  return numbered(`${root} TEST`, new Set(takenTitles), ' ')
+export function copyTitle(title, takenTitles = [], suffix = 'TEST') {
+  const root = (title || 'Sans titre').trim().replace(/ (TEST|VIERGE)( \d+)?$/, '')
+  return numbered(`${root} ${suffix}`, new Set(takenTitles), ' ')
 }
 
 // Écrit la copie dans le stockage. Tout ou rien : stockage plein → { ok: false }, rien n'a bougé.
