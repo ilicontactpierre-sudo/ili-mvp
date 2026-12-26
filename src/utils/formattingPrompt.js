@@ -27,17 +27,18 @@ ${RHYTHM}
 ### 1. Balises dans le texte
 Syntaxe : </nom:réglage;réglage|mots visés/>. Elles visent quelques mots précis, sauf la couleur d'une voix, apparition et fondu_mot, qui peuvent couvrir une phrase.
 - couleur:#hex — un objet, un nom, une voix
-- apparition:ms;vitesse — fondu doux
-- fondu_mot:ms;vitesse — les mots se déposent un à un
+- apparition:attente en ms;vitesse — les mots restent invisibles pendant l'attente, puis arrivent en fondu
+- fondu_mot:durée en ms;vitesse — les mots se déposent un à un ; lent double la durée, rapide la divise par deux
 - pulse:intensité;vitesse — le mot respire : urgence, attente
 - tremble:intensité — malaise, froid, peur contenue
 - taille:0.5 à 2.0 — le mot grandit ou rapetisse
-- rupture:ms;vitesse — le mot se fait barrer : idée niée, abandonnée
+- rupture:attente en ms;vitesse — le mot se fait barrer : idée niée, abandonnée
 - glitch:intensité;once ou loop — panne, dissonance
 - censure, sans réglage : </censure|mots cachés/> — information cachée au lecteur
-- chiffres_up:de;à et chiffres_down:de;à — compteur. Il enveloppe le nombre écrit dans le texte et doit finir dessus : </chiffres_up:0;1250|1250/> voix
+- chiffres_up:de;à et chiffres_down:de;à — compteur. Il enveloppe le nombre écrit dans le texte et doit finir dessus : </chiffres_up:0;1250|1250/> voix. La forme courte </chiffres_up:0;1250/>, posée par l'auteur, est correcte : laisse-la.
 Intensité : faible, moyen, fort. Vitesse : lent, normal, rapide. Aucun autre mot.
 Jamais une balise dans une autre. Jamais |, ; ou > dans les mots visés.
+Tout part en même temps, dès que le segment devient net, et les mots sans balise sont déjà lisibles. Si le début se dépose lentement, la fin est donc lue avant lui : pour garder une chute, mets-la dans une apparition dont l'attente couvre ce qui précède. Évite un trou au milieu d'une phrase déjà lisible. Le lecteur peut avancer à tout moment : rarement plus de 4 secondes en tout.
 
 ### 2. Style d'un segment entier
 italic (pensée, citation), bold (rare), strikethrough (rare), fontFamily "Benedict" (écriture à la main) ou "Terminal" (écran), sinon null. S'applique à tout le segment, jamais à un mot.

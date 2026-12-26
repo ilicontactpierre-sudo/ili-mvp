@@ -58,4 +58,10 @@ describe('prompt de mise en forme (étape 3a)', () => {
     expect(buildFormattingExportPrompt(segments)).not.toContain('## L\'œuvre')
     expect(buildFormattingExportPrompt(segments, { author: ['Jamais de flash.'] })).toContain('- Jamais de flash.')
   })
+  it('dit à quoi servent les millisecondes : attente ou durée (essai 3)', () => {
+    const prompt = buildFormattingExportPrompt([{ id: 'a', text: 'Un.' }])
+    expect(prompt).toContain('apparition:attente en ms')
+    expect(prompt).toContain('fondu_mot:durée en ms')
+    expect(prompt).toContain('Tout part en même temps')
+  })
 })
