@@ -52,7 +52,7 @@ export function applyFormatting({ segments, texts = new Map(), pauses = [], effe
     for (const g of games) if (g.segment === num && !g.replaces) out.push({ id: newId('jeu'), text: '', audioEvents: [], gameMode: g.gameMode })
     for (const p of pauses) if (p.afterSegment === num) out.push({ id: newId('pause'), text: '', pause: p.durationMs, ...(p.transition ? { transition: p.transition } : {}) })
   })
-  // Effets : même effet déjà posé au même endroit → pas de doublon ; deux effets ensemble → deux colonnes.
+  // Effets : même effet déjà posé au même endroit → pas de doublon, on prend le nouveau réglage ; deux effets ensemble → deux colonnes.
   const at = new Map(out.map((s, i) => [idOf(s, i), i]))
   const span = (t) => { const a = at.get(t.startSegmentId) ?? -1; return [a, Math.max(a, at.get(t.endSegmentId) ?? a)] }
   const tracks = [...vfxTracks]
@@ -60,7 +60,11 @@ export function applyFormatting({ segments, texts = new Map(), pauses = [], effe
   for (const e of effects) {
     const startSegmentId = idOf(source[e.segment - 1], e.segment - 1)
     const endSegmentId = idOf(source[e.endSegment - 1], e.endSegment - 1)
-    if (tracks.some((t) => t.type === e.type && t.startSegmentId === startSegmentId && t.endSegmentId === endSegmentId)) continue
+    const same = tracks.findIndex((t) => t.type === e.type && t.startSegmentId === startSegmentId && t.endSegmentId === endSegmentId)
+    if (same >= 0) {
+      if (!e.modeWarning && (e.mode || '') !== tracks[same].mode) { tracks[same] = { ...tracks[same], mode: e.mode || '' }; added++ }
+      continue
+    }
     const [a, b] = span({ startSegmentId, endSegmentId })
     const busy = new Set(tracks.filter((t) => { const [x, y] = span(t); return x >= 0 && x <= b && y >= a }).map((t) => t.column || 0))
     tracks.push(createVfxTrack(e.type, startSegmentId, busy.has(0) && !busy.has(1) ? 1 : 0, { endSegmentId, ...(e.modeWarning ? {} : { mode: e.mode || '' }) }))

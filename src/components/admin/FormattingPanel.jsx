@@ -4,6 +4,7 @@ import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
 import { replySections } from '../../utils/claudeReply'
 import { readScenePlan, withScenePlan } from '../../utils/scenePlan'
 import { directionLines, unquoteVoices } from '../../utils/direction'
+import ReplaceOption from './ReplaceOption'
 import { applyFormatting, gameFromProposal } from '../../utils/formattingApply'
 import { ExportHandle } from './DirectionStudio'
 import {
@@ -35,7 +36,7 @@ const spanLabel = (v) => (v.endSegment && v.endSegment !== v.segment ? `Segments
 
 // Effets et jeux proposés. Avant d'appliquer, chacun se décoche (onToggle) ; après, il ne reste
 // que ce que l'application n'a pas pu créer.
-function Proposals({ diagnosis, onToggle, s }) {
+function Proposals({ diagnosis, onToggle, existing = 0, replaceFx, onReplaceFx, s }) {
   const { validVfx = [], games = [], notes = [] } = diagnosis || {}
   const strong = { color: 'rgba(255,255,255,0.75)' }
   const box = (type) => ({ ...s.diagBox(type), marginTop: '0.5rem' })
@@ -55,6 +56,7 @@ function Proposals({ diagnosis, onToggle, s }) {
       {onToggle && validVfx.length > 0 && (
         <div style={box('ok')}>
           <div style={s.diagTitle('ok')}>✨ {validVfx.length} effet(s) à poser</div>
+          {existing > 0 && <ReplaceOption checked={replaceFx} onChange={onReplaceFx} label={`Remplacer les ${existing} effet(s) déjà dans l'histoire`} hint="Sinon les anciens et les nouveaux se mélangent." />}
           {validVfx.map((v, i) => row('validVfx', v, i, <>
             <strong style={strong}>{spanLabel(v)}</strong>{excerpt(v)}{' → '}{VFX_TYPES[v.type].label}{v.mode ? ` (${v.modeWarning ? `${v.mode} inconnu, réglage de base` : v.mode})` : ''}{why(v)}
           </>))}
@@ -89,6 +91,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
   const [diagnosis, setDiagnosis] = useState(null)
   const [applyStatus, setApplyStatus] = useState('idle')
   const [applied, setApplied] = useState('') // ce qui vient d'être posé
+  const [replaceFx, setReplaceFx] = useState(true)
   const [copyStatus, setCopyStatus] = useState('idle')
   const [importError, setImportError] = useState('')
   // Empreinte du texte au moment où le prompt a été généré (étape 1, 10/12/2026)
@@ -211,6 +214,8 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
     // ── Jeux (créés s'ils sont complets) et notes entre astérisques ──
     const games = gamesRaw
       .filter((g) => g && Number(g.segment) >= 1 && Number(g.segment) <= segments.length && g.type)
+      // Déjà créé à cet endroit (import refait) : rien à redire.
+      .filter((g) => !(g.remplaceLeTexte === true && segments[Number(g.segment) - 1]?.gameMode?.type === g.type))
       .map((g) => ({
         segment: Number(g.segment), type: String(g.type), contenu: String(g.contenu || ''), replaces: g.remplaceLeTexte === true,
         // Jamais par-dessus un jeu déjà posé.
@@ -220,6 +225,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
     const notes = segments
       .map((seg, i) => ({ segment: i + 1, text: getSegmentText(seg).trim() }))
       .filter((n) => /^\*[^*]+\*$/.test(n.text) && !segments[n.segment - 1]?.gameMode)
+    setReplaceFx(true)
     setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx, games, notes, plan: readScenePlan(planRaw, segments) })
   }, [importText, segments, promptFingerprint])
   const toggle = (list, index) => setDiagnosis(d => d && ({ ...d, [list]: d[list].map((m, j) => (j === index ? { ...m, accepted: !m.accepted } : m)) }))
@@ -232,16 +238,17 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       return base
     }]))
     const games = diagnosis.games.filter(g => g.gameMode && g.accepted)
-    const res = applyFormatting({ segments, texts, pauses: diagnosis.validPauses, effects: diagnosis.validVfx.filter(v => v.accepted), games, vfxTracks })
+    const replacing = replaceFx && vfxTracks.length > 0 && diagnosis.validVfx.some(v => v.accepted)
+    const res = applyFormatting({ segments, texts, pauses: diagnosis.validPauses, effects: diagnosis.validVfx.filter(v => v.accepted), games, vfxTracks: replacing ? [] : vfxTracks })
     onSegmentsChange(withScenePlan(res.segments, diagnosis.plan))
-    if (res.added) onVfxTracksChange(res.vfxTracks)
+    if (res.added || replacing) onVfxTracksChange(res.vfxTracks)
     setApplied([
       texts.size && `${texts.size} segment(s)`, diagnosis.validPauses.length && `${diagnosis.validPauses.length} pause(s)`,
-      res.added && `${res.added} effet(s)`, games.length && `${games.length} jeu(x)`,
+      res.added && `${res.added} effet(s)${replacing ? ` à la place des ${vfxTracks.length} anciens` : ''}`, games.length && `${games.length} jeu(x)`,
     ].filter(Boolean).join(', '))
     if (onSaveToHistory) onSaveToHistory()
     setApplyStatus('success')
-  }, [diagnosis, segments, direction, vfxTracks, onSegmentsChange, onVfxTracksChange, onSaveToHistory])
+  }, [diagnosis, segments, direction, vfxTracks, replaceFx, onSegmentsChange, onVfxTracksChange, onSaveToHistory])
   const handleReset = () => {
     setImportText('')
     setDiagnosis(null)
@@ -442,7 +449,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
                 ))}
               </div>
             )}
-            <Proposals diagnosis={diagnosis} onToggle={toggle} s={s} />
+            <Proposals diagnosis={diagnosis} onToggle={toggle} existing={vfxTracks.length} replaceFx={replaceFx} onReplaceFx={setReplaceFx} s={s} />
             {diagnosis.invalidVfx.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
                 <div style={s.diagTitle('warn')}>⚠ {diagnosis.invalidVfx.length} VFX ignoré(s)</div>

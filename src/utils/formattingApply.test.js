@@ -44,6 +44,8 @@ describe('tout poser d’un coup', () => {
     const one = applyFormatting({ segments: segs(3), effects, vfxTracks: [{ id: 'x', type: 'shake', column: 0, startSegmentId: 's3', endSegmentId: 's3' }] })
     const two = applyFormatting({ segments: one.segments, effects, vfxTracks: one.vfxTracks })
     expect([one.added, two.added, two.vfxTracks.length]).toEqual([1, 0, 2])
+    const three = applyFormatting({ segments: one.segments, effects: [{ ...effects[0], mode: 'averse' }], vfxTracks: one.vfxTracks })
+    expect([three.added, three.vfxTracks.length, three.vfxTracks[1].mode]).toEqual([1, 2, 'averse'])
   })
   it('segments sans identifiant : leur position est fixée avant d’insérer les pauses', () => {
     const { segments, vfxTracks } = applyFormatting({ segments: ['A', { text: 'B' }], pauses: [{ afterSegment: 1, durationMs: 700 }], effects: [{ segment: 2, endSegment: 2, type: 'shake', mode: 'normal' }] })

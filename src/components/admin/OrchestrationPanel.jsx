@@ -11,6 +11,8 @@ import {
 import OrchestrationRangePicker from './OrchestrationRangePicker'
 import { isMusic } from '../../utils/musicZone.js'
 import { COMPOSE_SOUND, isMusicBlock } from '../../utils/composeMusic'
+import ReplaceOption from './ReplaceOption'
+import { introTracks, coversStory } from '../../utils/replaceTracks'
 import { directionLines } from '../../utils/direction'
 import { ExportHandle } from './DirectionStudio'
 
@@ -65,6 +67,7 @@ function OrchestrationPanel({
   const [rangeSel, setRangeSel] = useState(null) // { from, to } choisi ; null = 1 → 50
   const [generatedRange, setGeneratedRange] = useState(null) // tranche du dernier prompt généré
   const [nextAfterApply, setNextAfterApply] = useState(null) // tranche proposée après « Appliquer »
+  const [replaceSounds, setReplaceSounds] = useState(false)
   const totalSegments = segments?.length || 0
   const currentRange = rangeSel
     ? clampRange(rangeSel.from, rangeSel.to, totalSegments)
@@ -221,6 +224,7 @@ function OrchestrationPanel({
         })
       }
     })
+    setReplaceSounds(!generatedRange && coversStory(soundsRaw, segments.length))
     setDiagnosis({ found, missing, compose, pauses: validPauses, invalidPauses, parsed: soundsRaw, outOfRange, range: generatedRange })
   }, [importJson, soundLibrary, segments, soundLibraryReady, generatedRange])
 
@@ -274,6 +278,7 @@ function OrchestrationPanel({
     }
 
     // ── 2. Construire les soundTracks à partir des sons diagnostiqués ──────
+    const keptTracks = replaceSounds ? introTracks(segments, soundTracks) : soundTracks
     const newTracks = []
     const resolveSegmentId = (segNum) => {
       const idx = segNum - 1
@@ -286,7 +291,7 @@ function OrchestrationPanel({
     const findFreeColumn = (startIdx, endIdx, music = false) => {
       const maxCol = music ? 1000 : 6
       for (let c = 0; c < maxCol; c++) {
-        const conflict = [...soundTracks, ...newTracks].some(track => {
+        const conflict = [...keptTracks, ...newTracks].some(track => {
           const ts = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.startSegmentId)
           const te = workingSegments.findIndex(s => (s.id || `seg_${workingSegments.indexOf(s)}`) === track.endSegmentId)
           const teR = te !== -1 ? te : ts
@@ -404,7 +409,7 @@ function OrchestrationPanel({
       if (track) newTracks.push(track)
     })
     if (newTracks.length === 0 && pausesToInsert.length === 0) { setApplyStatus('error'); return }
-    onSoundTracksChange([...soundTracks, ...newTracks])
+    onSoundTracksChange([...(newTracks.length ? keptTracks : soundTracks), ...newTracks])
     if (onSaveToHistory) onSaveToHistory()
     setApplyStatus('success')
     // Tranche : proposer la suivante, décalée des pauses réellement insérées.
@@ -414,7 +419,7 @@ function OrchestrationPanel({
     } else {
       setNextAfterApply(null)
     }
-  }, [diagnosis, segments, soundTracks, onSoundTracksChange, onSegmentsChange, onSaveToHistory])
+  }, [diagnosis, segments, soundTracks, replaceSounds, onSoundTracksChange, onSegmentsChange, onSaveToHistory])
 
   // ── Reset ─────────────────────────────────────────────────────────────────
   const handleReset = () => {
@@ -752,6 +757,13 @@ function OrchestrationPanel({
             )}
 
             {/* Bouton appliquer */}
+            {soundTracks?.length > introTracks(segments, soundTracks).length && !diagnosis.range && (
+              <div style={{ marginTop: '0.75rem' }}>
+                <ReplaceOption checked={replaceSounds} onChange={setReplaceSounds}
+                  label={`Remplacer les ${soundTracks.length - introTracks(segments, soundTracks).length} sons déjà dans l'histoire`}
+                  hint="Sinon les deux bandes-son jouent ensemble. Les sons du réglage du volume sont gardés." />
+              </div>
+            )}
             {(diagnosis.found.length > 0 || diagnosis.compose?.length > 0 || diagnosis.missing.some(m => m.ghostSound)) && (
               <div style={{ ...s.row, marginTop: '1rem' }}>
                 <button

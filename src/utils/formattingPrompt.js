@@ -64,7 +64,7 @@ Ambiances plein écran, qui durent le temps d'une scène ou d'un passage :
 - snow (légère, normale, blizzard)
 - underwater (surface, profond, abyssal)
 - sun (aube, zénith, crépuscule)
-Une ambiance se justifie par ce que le texte montre ou fait sentir. Une seule à la fois : si elle change d'intensité, termine la première au segment qui précède la suivante.
+Une ambiance se justifie par ce que le texte montre ou fait sentir. Elle met environ 3 secondes à s'installer : sur un seul segment court, elle se voit à peine. Une seule à la fois : si elle change d'intensité, termine la première au segment qui précède la suivante.
 
 ### 5. Jeux
 Un segment où le lecteur agit ou regarde : message_smart (message sur un téléphone), message, image, document, code (digicode), riddle (énigme), timer (minuteur), sequence (remettre dans l'ordre), journal (écrire), crypte (déchiffrer), choice_quiz, choice_branch.
@@ -95,7 +95,7 @@ Texte et ambiances ensemble. "segment" est le début, "endSegment" la fin (le m�
 
 ### PLAN
 [ { "segment": 2, "endSegment": 14, "lieu": "port, à l'aube", "intention": "calme qui sonne faux" }, { "segments": [9, 40], "fil": "la lettre : même papier, mais le lecteur sait ce qu'elle contient" } ]
-Ton plan en résumé, pour la personne qui fera le son : chaque scène, puis chaque élément qui revient. Une phrase courte à chaque fois.
+Ton plan en résumé, pour la personne qui fera le son : chaque scène, puis chaque élément qui revient. Une phrase courte à chaque fois. N'y cite aucun numéro de segment : ils changeront.
 
 Dans le JSON, écris les guillemets droits du texte sous la forme \\".
 

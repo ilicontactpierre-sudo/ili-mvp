@@ -72,7 +72,7 @@ Les segments 🎮 sont des moments où le lecteur regarde ou agit. Ils sont muet
 - Le fond et l'atmosphère peuvent traverser les autres jeux pour garder le lecteur dans la scène.`,
   vfx.length ? '\nEffets visuels déjà posés. Le son les accompagne ou leur répond, il ne les contredit jamais. Inutile de tous les souligner :' : null,
   ...vfx,
-  plan.length ? '\nPlan de la mise en scène visuelle. Pars de ces intentions, et fais entendre les fils quand le son peut les prolonger ; écarte-t\'en si le texte demande autre chose :' : null,
+  plan.length ? '\nPlan de la mise en scène visuelle. Pars de ces intentions, et fais entendre les fils quand le son peut les prolonger ; écarte-t\'en si le texte demande autre chose. Fie-toi aux numéros en début de ligne ; ceux cités dans une phrase peuvent dater d\'avant l\'ajout des pauses :' : null,
   ...plan,
   `
 ## La fiche de chaque son
