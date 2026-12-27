@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   SETTINGS, PRESETS, normalizeDirection, directionLines, directionSummary, presetOf, withMarks, readMarks,
-  convertOldNotes, countOldNotes, unquoteVoices,
+  convertOldNotes, countOldNotes, unquoteVoices, voiceLookalikes,
 } from './direction.js'
 import { stripScenePlan } from './scenePlan.js'
 import { buildFormattingExportPrompt } from './formattingPrompt.js'
@@ -89,5 +89,15 @@ describe('guillemets des voix en couleur', () => {
   it('sinon le texte ne bouge pas', () => {
     for (const t of ['</couleur:#ff0000|"Rouge"/>', '"Bonjour"', '</couleur:#fff0c7|un "mot" cité/>']) expect(unquoteVoices(t, d)).toBe(t)
     expect(unquoteVoices('</couleur:#fff0c7|"A"/>', null)).toBe('</couleur:#fff0c7|"A"/>')
+  })
+})
+
+describe('couleurs trop proches d’une voix', () => {
+  const d = { voices: [{ name: 'Rob', color: '#fff0c7' }, { name: 'Rim', color: '#daf6e5' }] }
+  it('signale une nuance voisine, pas la voix elle-même ni une teinte franche', () => {
+    expect(voiceLookalikes('</couleur:#fff0c7|Oui/>', d)).toEqual([])
+    expect(voiceLookalikes('</couleur:#ffe9b0|la lampe/>', d)).toEqual(['la couleur #ffe9b0 ressemble à la voix de Rob'])
+    for (const c of ['#e0483e', '#3b82f6', '#8a5cf6']) expect(voiceLookalikes(`</couleur:${c}|mot/>`, d)).toEqual([])
+    expect(voiceLookalikes('</couleur:#ffe9b0|la lampe/>', null)).toEqual([])
   })
 })

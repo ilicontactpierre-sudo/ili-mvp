@@ -3,7 +3,7 @@ import { VFX_TYPES } from './constants'
 import { buildFormattingExportPrompt } from '../../utils/formattingPrompt'
 import { replySections } from '../../utils/claudeReply'
 import { readScenePlan, withScenePlan } from '../../utils/scenePlan'
-import { directionLines, unquoteVoices } from '../../utils/direction'
+import { directionLines, unquoteVoices, hasVoices, voiceLookalikes } from '../../utils/direction'
 import ReplaceOption from './ReplaceOption'
 import { applyFormatting, gameFromProposal } from '../../utils/formattingApply'
 import { ExportHandle } from './DirectionStudio'
@@ -102,7 +102,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       alert('Aucun segment à exporter.')
       return false
     }
-    const text = buildFormattingExportPrompt(segments, { work: workInfo || {}, author: directionLines(direction, segments, 'image') })
+    const text = buildFormattingExportPrompt(segments, { work: workInfo || {}, author: directionLines(direction, segments, 'image'), intensity: direction?.settings?.intensite, voices: hasVoices(direction) })
     setExportText(text)
     setPromptFingerprint(formattingFingerprint(segments))
     navigator.clipboard.writeText(text).then(() => {
@@ -163,7 +163,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
           strikethrough: item.strikethrough,
           fontFamily: item.fontFamily === undefined ? undefined : font.value,
           fontWarning: font.warning,
-          tagWarnings: repaired.warnings,
+          tagWarnings: [...repaired.warnings, ...voiceLookalikes(repaired.text, direction)],
           textCheck,
           // Texte de l'auteur réécrit : refusé par défaut, l'auteur peut l'accepter
           accepted: textCheck.intact,
@@ -227,7 +227,7 @@ function FormattingPanel({ segments, onSegmentsChange, onSaveToHistory, workInfo
       .filter((n) => /^\*[^*]+\*$/.test(n.text) && !segments[n.segment - 1]?.gameMode)
     setReplaceFx(true)
     setDiagnosis({ validSegments, invalidSegments, validPauses, invalidPauses, validVfx, invalidVfx, games, notes, plan: readScenePlan(planRaw, segments) })
-  }, [importText, segments, promptFingerprint])
+  }, [importText, segments, promptFingerprint, direction])
   const toggle = (list, index) => setDiagnosis(d => d && ({ ...d, [list]: d[list].map((m, j) => (j === index ? { ...m, accepted: !m.accepted } : m)) }))
   // ── Application ─────────────────────────────────────────────────────────
   const handleApply = useCallback(() => {

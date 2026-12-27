@@ -207,6 +207,33 @@ export function convertOldNotes(segments, soundTracks = [], vfxTracks = []) {
   return { segments: next, soundTracks: soundTracks.map(move), vfxTracks: vfxTracks.map(move), count: moved.size }
 }
 
+// ── Voix en couleur : une autre couleur ne doit pas leur ressembler ─────────
+export const hasVoices = (direction) => namedVoices(direction).length > 0
+
+// Écart perçu entre deux couleurs (CIE76) : sous 25, on les confond dans une phrase.
+function lab(hex) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v > 0.04045 ? ((v + 0.055) / 1.055) ** 2.4 : v / 12.92))
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116)
+  const x = f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047)
+  const y = f(0.2126 * r + 0.7152 * g + 0.0722 * b)
+  const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)
+  return [116 * y - 16, 500 * (x - y), 200 * (y - z)]
+}
+export const colorGap = (a, b) => { const [p, q] = [lab(a), lab(b)]; return Math.hypot(...p.map((v, i) => v - q[i])) }
+
+// Avertissements à l'import : couleurs trop proches de celle d'un personnage.
+export function voiceLookalikes(text, direction) {
+  const voices = namedVoices(direction)
+  const used = new Set([...String(text || '').matchAll(/<\/couleur:(#[0-9a-f]{6})\|/gi)].map((m) => m[1].toLowerCase()))
+  const out = []
+  for (const hex of used) {
+    if (voices.some((v) => v.color.toLowerCase() === hex)) continue
+    const near = voices.find((v) => colorGap(v.color, hex) < 25)
+    if (near) out.push(`la couleur ${hex} ressemble à la voix de ${clean(near.name)}`)
+  }
+  return out
+}
+
 // ── Voix en couleur : la couleur remplace les guillemets ────────────────────
 // À l'import, retire les guillemets qui entourent une parole colorée avec la couleur d'une voix choisie.
 export function unquoteVoices(text, direction) {

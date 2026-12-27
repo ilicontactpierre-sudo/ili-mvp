@@ -23,10 +23,19 @@ describe('prompt de mise en forme (étape 3a)', () => {
     AMBIANCE_TYPES.forEach((t) => expect(p, t).toContain(`- ${t} (`))
     ;['shake', 'typewriter', 'erased', 'glitch', 'static', 'flash', 'flicker', 'tremble'].forEach((t) => expect(p, t).toContain(`- ${t} (`))
   })
-  it('la retenue : segments nus, pas de surlignage, pas de métaphore (essai 3)', () => {
-    const prompt = buildFormattingExportPrompt([{ id: 'a', text: 'Un.' }])
-    for (const t of ['De longues suites de segments nus sont normales', 'Ne souligne jamais ce que la phrase dit déjà', 'Jamais une métaphore', 'jamais fondu_mot puis apparition', 'réservée aux paroles des personnages']) expect(prompt).toContain(t)
-    expect(prompt).not.toContain('un objet, un nom, une voix')
+  it('la mesure suit le réglage Intensité (essai 3)', () => {
+    const make = (o) => buildFormattingExportPrompt([{ id: 'a', text: 'Un.' }], o)
+    expect(make({})).toContain('une dizaine d\'interventions')
+    expect(make({ intensity: 'sobre' })).toContain('quatre ou cinq interventions')
+    expect(make({ intensity: 'intense' })).toContain('quinze à vingt-cinq')
+    expect(make({ intensity: 'intense' })).not.toContain('une dizaine')
+    for (const t of ['Ne souligne jamais ce que la phrase dit déjà', 'Jamais une métaphore', 'deux effets différents']) expect(make({})).toContain(t)
+  })
+  it('couleur : libre si elle apporte quelque chose, à l’écart des voix quand il y en a', () => {
+    const make = (voices) => buildFormattingExportPrompt([{ id: 'a', text: 'Un.' }], { voices })
+    expect(make(true)).toContain('leur sont réservées')
+    expect(make(false)).toContain('Ne colore pas les paroles des personnages')
+    expect(make(false)).not.toContain('leur sont réservées')
   })
   it('le style vise le segment entier ; le texte de l\'auteur est intouchable', () => {
     expect(p).toContain('S\'applique à tout le segment, jamais à un mot')

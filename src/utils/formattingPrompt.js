@@ -1,9 +1,20 @@
 // Prompt de mise en forme (réécrit à l'étape 3a, 24/12/2026, d'après les essais 0 et 1 sur Brooklyn).
-// Aucun quota : le dosage vient du texte. Claude propose aussi les ambiances et les jeux, et résume
+// Aucun quota : le dosage vient du texte et du réglage Intensité (MEASURE). Claude propose aussi les ambiances et les jeux, et résume
 // son plan pour l'orchestration (utils/scenePlan.js). Fonction pure : aucun état, aucun React.
 import { workLines, authorLines, segmentLine } from './promptParts.js'
 
-export function buildFormattingExportPrompt(segments, { work = {}, author = [] } = {}) {
+// Repère de densité selon le réglage Intensité. « auto » vient de Brooklyn mis en scène à la main
+// (27/12/2026) : c'est un ordre de grandeur, pas un quota.
+const LONG = 'pour 70 segments, hors couleur des voix. C\'est un ordre de grandeur, pas un quota.'
+const MEASURE = {
+  auto: `Repère, d'après une nouvelle mise en scène à la main : une dizaine d'interventions ${LONG} De longues suites de segments nus sont normales.`,
+  sobre: `L'auteur veut une mise en scène sobre : quatre ou cinq interventions ${LONG} Presque tout reste nu.`,
+  equilibree: `L'auteur veut une mise en scène équilibrée : dix à quinze interventions ${LONG} Des scènes entières peuvent rester nues.`,
+  intense: `L'auteur veut une mise en scène intense : quinze à vingt-cinq interventions ${LONG} Garde de vrais passages nus pour préparer les moments forts.`,
+}
+
+// `intensity` et `voices` viennent de la Direction artistique (utils/direction.js).
+export function buildFormattingExportPrompt(segments, { work = {}, author = [], intensity = 'auto', voices = false } = {}) {
   return [`# Mise en scène visuelle d'une histoire ILi
 
 Tu mets en scène un texte pour ILi, une application de lecture immersive. Le lecteur avance segment par segment : un seul est net, les voisins sont flous. Un effet se joue quand son segment devient net. Le son sera ajouté plus tard, à partir de ton travail.
@@ -22,8 +33,8 @@ La création lui appartient aussi : tu mets en scène ce qui est écrit, avec le
 Puis relis ton plan : chaque choix sert-il l'histoire entière, ou seulement sa phrase ?
 
 ## La juste mesure
-Le texte porte l'histoire, et le son, ajouté ensuite, portera l'essentiel de l'immersion. L'image intervient rarement. Repère, sauf réglage contraire de l'auteur : à la main, un auteur pose moins de dix interventions sur une nouvelle de 70 segments, hors couleur des voix. De longues suites de segments nus sont normales.
-- Choisis les quelques moments où l'image apporte ce que la phrase seule ne donne pas. Laisse tout le reste nu, même si une idée te plaît.
+Le texte porte l'histoire, et le son, ajouté ensuite, portera l'essentiel de l'immersion. ${MEASURE[intensity] || MEASURE.auto}
+- Choisis les moments où l'image apporte ce que la phrase seule ne donne pas. Laisse le reste nu, même si une idée te plaît.
 - Ne souligne jamais ce que la phrase dit déjà : ni un objet important, ni un mot fort, ni une émotion. C'est ce qui fait kitsch.
 - Reste dans le lieu réel de la scène : qui est là, où, dans quelle lumière.
 - Si le lecteur risque de remarquer l'effet avant la phrase, retire-le.
@@ -32,8 +43,8 @@ Le texte porte l'histoire, et le son, ajouté ensuite, portera l'essentiel de l'
 ## Tes moyens
 
 ### 1. Balises dans le texte
-Syntaxe : </nom:réglage;réglage|mots visés/>. Elles visent quelques mots précis, sauf la couleur d'une voix, apparition et fondu_mot, qui peuvent couvrir une phrase. Un seul procédé animé par segment : jamais fondu_mot puis apparition à la suite.
-- couleur:#hex — réservée aux paroles des personnages, et seulement si l'auteur a donné leurs couleurs. Jamais sur un objet, un nom ou un adjectif
+Syntaxe : </nom:réglage;réglage|mots visés/>. Elles visent quelques mots précis, sauf la couleur d'une voix, apparition et fondu_mot, qui peuvent couvrir une phrase. Un segment peut porter deux effets différents, chacun sur ses mots, si leur rencontre vaut vraiment le coup : ils doivent se répondre, pas se succéder. Évite deux façons de faire arriver du texte à la suite (fondu_mot puis apparition).
+- couleur:#hex — quelques mots, quand la couleur ajoute un sens ou une sensation que la phrase ne donne pas. Jamais pour signaler qu'un objet est important. ${voices ? 'Les couleurs de voix données par l\'auteur leur sont réservées : toute autre couleur doit s\'en distinguer au premier coup d\'œil, par une teinte franchement différente' : 'Ne colore pas les paroles des personnages pour les distinguer : l\'auteur ne l\'a pas demandé'}
 - apparition:attente en ms;vitesse — les mots restent invisibles pendant l'attente, puis arrivent en fondu
 - fondu_mot:durée en ms;vitesse — les mots se déposent un à un ; lent double la durée, rapide la divise par deux
 - pulse:intensité;vitesse — le mot respire : urgence, attente
