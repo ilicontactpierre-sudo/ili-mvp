@@ -53,7 +53,7 @@ function durationFit(d, long) {
 
 // Intrus (étape 3k, 27/12/2026) : des mots qui changent la nature d'un son. « Rip Bed Sheet » n'est
 // pas un drap qu'on froisse, « Dwarf Laugh Evil » n'est pas un rire de couple.
-const INTRUDERS = new Set(rareTokens('rip tear crash explosion explode smash shatter break punch stab gunshot fire shot scream monster dwarf demon evil alien zombie undead creature orc troll giant ghost horror toy cartoon cartoonish reverse distorted distortion glitch braam whoosh riser stinger trash'))
+const INTRUDERS = new Set(rareTokens('rip tear crash explosion explode smash shatter break punch stab gunshot fire shot scream monster dwarf demon evil alien zombie undead creature orc troll giant ghost horror toy cartoon cartoonish reverse distorted distortion glitch braam whoosh riser stinger trash clock ticking beep beeping stadium singing jelly rat defect whistling'))
 // Grands dossiers qui ne servent que si on les demande : dossier → mots qui les appellent.
 const DOMAINS = {
   CREATURES: 'creature monster zombie beast dragon alien demon ghost growl roar bone', ANIMALS: '', BIRDS: 'bird birds birdsong seagull crow owl',

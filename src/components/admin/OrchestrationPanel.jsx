@@ -11,6 +11,7 @@ import {
 import OrchestrationRangePicker from './OrchestrationRangePicker'
 import { isMusic } from '../../utils/musicZone.js'
 import { COMPOSE_SOUND, CREATE_SOUND, isMusicBlock, isPlayedMusic } from '../../utils/composeMusic'
+import { delayFor } from '../../utils/soundDelay'
 import ReplaceOption from './ReplaceOption'
 import { introTracks, coversStory } from '../../utils/replaceTracks'
 import { directionLines } from '../../utils/direction'
@@ -308,14 +309,6 @@ function OrchestrationPanel({
       }
       return 0
     }
-    const computeDelayFromTarget = (block, segmentText) => {
-      if (!block.delayTarget || !segmentText) return Math.round((block.delay ?? 0) * 1000)
-      const words = segmentText.trim().split(/\s+/)
-      const target = block.delayTarget.toLowerCase()
-      const targetIdx = words.findIndex(w => w.toLowerCase().includes(target))
-      if (targetIdx === -1) return Math.round((block.delay ?? 0) * 1000)
-      return Math.round(targetIdx * 300)
-    }
     const buildAutomationPoints = (block, startSeg) => {
       if (block.automationPoints && block.automationPoints.length > 0) {
         return block.automationPoints.map(pt => {
@@ -360,12 +353,7 @@ function OrchestrationPanel({
       // (règle validée par Pierre le 09/12/2026 ; le reste, nappes comprises, reste bruitage)
       const music = isMusicBlock(block)
       const col = findFreeColumn(start.idx, end.idx, music)
-      const segmentText = (() => {
-        const seg = workingSegments[start.idx]
-        if (!seg) return ''
-        return typeof seg === 'string' ? seg : (seg.text || '')
-      })()
-      const delayMs = computeDelayFromTarget(block, segmentText)
+      const delayMs = delayFor(block, workingSegments[start.idx])
       const automationPoints = buildAutomationPoints(block, start)
       // Panoramique : gardé dès que le son est un bruitage, que Claude l'ait
       // dit par `type` ou par `layer` (étape 1, 10/12/2026)
