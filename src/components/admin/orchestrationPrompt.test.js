@@ -28,7 +28,7 @@ describe('prompt d\'orchestration — règles', () => {
     expect(p).not.toContain('Keywords autorisés')
   })
   it('intention par scène, couches, univers, aucune langue reconnaissable, aucun quota', () => {
-    ;['INTENTION', '**Superpose.**', '"universe"', '**Aucune langue reconnaissable.**', 'Aucun quota', 'Une scène peut rester nue'].forEach((t) => expect(p, t).toContain(t))
+    ;['INTENTION', '**Superpose les moments qui comptent.**', '"universe"', '**Aucune langue reconnaissable.**', 'Aucun quota', 'Une scène peut rester nue'].forEach((t) => expect(p, t).toContain(t))
     expect(p).not.toMatch(/tou(te)?s les \d+/)
   })
   it('une musique entendue par les personnages est un bruitage', () => {
@@ -44,12 +44,12 @@ describe('prompt d\'orchestration — règles', () => {
   it('l\'exemple JSON est valide', () => {
     const block = p.slice(p.indexOf('\n### SONS\n') + 10, p.indexOf('- Obligatoires partout'))
     const list = JSON.parse(block)
-    expect(list).toHaveLength(3)
+    expect(list).toHaveLength(4)
     list.forEach((b) => ['layer', 'startSegment', 'endSegment', 'volume', 'loop', 'fadeIn', 'fadeOut', 'keyword', 'brief', 'note'].forEach((k) => expect(b, k).toHaveProperty(k)))
   })
-  it('reste léger : moins de 12 000 caractères de consignes', () => {
+  it('reste léger : moins de 12 500 caractères de consignes', () => {
     expect(p.indexOf('## Le texte (')).toBeGreaterThan(4000)
-    expect(p.indexOf('## Le texte (')).toBeLessThan(12000)
+    expect(p.indexOf('## Le texte (')).toBeLessThan(12500)
   })
 })
 
@@ -105,6 +105,17 @@ describe('caractère et contre-pied (étape 3k)', () => {
   it('humeur, point de vue, gestes banals retenus, prompt de création', () => {
     const text = buildExportPrompt([{ id: 'a', text: 'Bonjour' }], [], {})
     for (const bit of ['HUMEUR', 'contre-pied', 'perdrait-il une émotion', '"createPrompt"']) expect(text).toContain(bit)
-    expect(text.match(/^7\. Idée libre/m)).not.toBe(null)
+    expect(text.match(/^8\. Idée libre/m)).not.toBe(null)
+  })
+})
+
+describe('couches et sons fabriqués (étape 3m)', () => {
+  const text = buildExportPrompt([{ id: 'a', text: 'Bonjour' }], [], {})
+  it('une fiche = un son ; rôles des couches ; palette ; doigt du lecteur ; mesure', () => {
+    for (const bit of ['Une fiche = un son simple', "l'attaque", 'Les sons fabriqués', 'Le doigt du lecteur', 'Le pont', "Ce n'est pas une bande-annonce"]) expect(text).toContain(bit)
+  })
+  it('le whoosh n\'est plus interdit en soi', () => {
+    expect(text).not.toContain('tic-tac, whoosh, crescendo')
+    expect(text).not.toContain('une rupture forte, rare')
   })
 })
