@@ -64,7 +64,7 @@ describe('prompt d\'orchestration — jeux, effets visuels, plan', () => {
   const q = buildOrchestrationPrompt(story, { vfxTracks: vfx })
   it('chaque jeu est décrit, avec ce qui s\'entend déjà', () => {
     expect(q).toContain('[2] 🎮 JEU : message reçu sur un téléphone « Rdv au QG » — joue déjà son son de notification')
-    expect(q).toContain('[3] 🎮 JEU : vidéo — a sa propre bande-son')
+    expect(q).toContain('[3] 🎮 JEU : vidéo créée par l\'auteur — a sa propre bande-son')
   })
   it('les balises disparaissent, les paroles colorées retrouvent leurs guillemets', () => {
     expect(q).toContain('[1] « À ta fin de mission, mon amour ! » Rob rit.')

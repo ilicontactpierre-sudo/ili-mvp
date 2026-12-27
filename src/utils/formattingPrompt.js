@@ -9,6 +9,7 @@ export function buildFormattingExportPrompt(segments, { work = {}, author = [] }
 Tu mets en scène un texte pour ILi, une application de lecture immersive. Le lecteur avance segment par segment : un seul est net, les voisins sont flous. Un effet se joue quand son segment devient net. Le son sera ajouté plus tard, à partir de ton travail.
 
 Le texte est à l'auteur : tu ne changes, ne corriges et ne retires aucun mot, même une faute. Tu n'ajoutes que des balises.
+La création lui appartient aussi : tu mets en scène ce qui est écrit, avec les seuls moyens décrits plus bas. Tu n'inventes ni événement, ni objet, ni message, ni énigme.
 `,
   ...workLines(work),
   ...authorLines(author),
@@ -17,7 +18,7 @@ Le texte est à l'auteur : tu ne changes, ne corriges et ne retires aucun mot, m
 1. Scènes : segments, lieu, moment, ce que le lecteur doit ressentir.
 2. Fil d'ensemble : ce qui revient d'une scène à l'autre, et pourquoi. Un effet ou une ambiance ne se répète que si ce retour raconte quelque chose (même lieu, souvenir, écho).
 3. Moments choisis : segment, moyen, raison en quelques mots. Demande-toi à chaque fois si le passage ne serait pas plus fort sans rien.
-4. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée. Tu la décris, tu ne l'appliques pas.
+4. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée, faisable avec les moyens ci-dessous et sans rien ajouter à l'histoire. Tu la décris, tu ne l'appliques pas.
 Puis relis ton plan : chaque choix sert-il l'histoire entière, ou seulement sa phrase ?
 
 ${RHYTHM}
@@ -67,8 +68,9 @@ Ambiances plein écran, qui durent le temps d'une scène ou d'un passage :
 Une ambiance se justifie par ce que le texte montre ou fait sentir. Elle met environ 3 secondes à s'installer : sur un seul segment court, elle se voit à peine. Une seule à la fois : si elle change d'intensité, termine la première au segment qui précède la suivante.
 
 ### 5. Jeux
-Un segment où le lecteur agit ou regarde : message_smart (message sur un téléphone), message, image, document, code (digicode), riddle (énigme), timer (minuteur), sequence (remettre dans l'ordre), journal (écrire), crypte (déchiffrer), choice_quiz, choice_branch.
-Propose un jeu seulement si le lecteur y fait le geste du personnage, ou voit ce que le personnage voit. L'application le créera tel que tu le décris, alors reste simple et complet : un expéditeur et un texte pour un message, un code court et un indice pour un digicode. Pour une image, décris la photo : l'auteur la fournira. Pas de mécanique inventée, et rien qui bloque la lecture.
+Un segment où le lecteur agit ou regarde : message_smart (message sur un téléphone), message, document, code (digicode), riddle (énigme), timer (minuteur), sequence (remettre dans l'ordre), journal (écrire), crypte (déchiffrer), choice_quiz, choice_branch.
+Propose un jeu seulement si le lecteur y fait le geste du personnage, ou voit ce que le personnage voit. Son contenu vient du texte ou d'une indication de l'auteur, mot pour mot quand c'est un message, une lettre ou un code ; s'il faut l'inventer, ne propose pas de jeu. L'application le créera tel que tu le décris, alors reste simple et complet : un expéditeur et un texte pour un message, un code et un indice pour un digicode. Rien qui bloque la lecture.
+Les images, vidéos et jeux déjà présents dans le texte sont des créations de l'auteur : mets en scène autour, sans les remplacer. Ne propose jamais d'image ni de vidéo.
 
 ### 6. Notes de l'auteur
 Un segment écrit entre astérisques, comme *TONNERRE*, est une note pour toi : le lecteur ne doit pas la voir. Réponds-y par un jeu qui remplace le segment. Si un jeu ne convient pas, pose l'effet ou la pause sur le segment voisin, et signale la note dans <script> pour que l'auteur la retire.

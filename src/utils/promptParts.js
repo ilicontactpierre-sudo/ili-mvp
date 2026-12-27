@@ -35,8 +35,8 @@ export function gameLine(game) {
   switch (g.type) {
     case 'message_smart': return `message reçu sur un téléphone${q(g.text)}${g.notificationSound === false ? ' — muet' : ' — joue déjà son son de notification'}`
     case 'image': return /\.(mov|mp4|webm|m4v)(\?|$)/i.test(g.imageUrl || '')
-      ? `vidéo${q(g.caption)}${g.videoMuted ? ' — muette' : ' — a sa propre bande-son'}`
-      : `image${q(g.caption)} — muette`
+      ? `vidéo créée par l'auteur${q(g.caption)}${g.videoMuted ? ' — muette' : ' — a sa propre bande-son'}`
+      : `image choisie par l'auteur${q(g.caption)} — muette`
     case 'code': return 'digicode, le lecteur tape lui-même le code — joue déjà un bip par touche'
     case 'sound_check': return 'réglage du volume avant la lecture, hors de l\'histoire — n\'y pose rien'
     default: return `${g.type || 'jeu'}${q(g.text || g.prompt || g.caption)}`

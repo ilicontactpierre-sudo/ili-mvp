@@ -64,4 +64,11 @@ describe('prompt de mise en forme (étape 3a)', () => {
     expect(prompt).toContain('fondu_mot:durée en ms')
     expect(prompt).toContain('Tout part en même temps')
   })
+  it('la création reste à l’auteur : ni image proposée, ni contenu inventé', () => {
+    const prompt = buildFormattingExportPrompt([{ id: 'v', text: '', gameMode: { type: 'image', imageUrl: 'x.mov' } }])
+    expect(prompt).toContain('vidéo créée par l\'auteur')
+    expect(prompt).toContain('s\'il faut l\'inventer, ne propose pas de jeu')
+    expect(prompt).toContain('Ne propose jamais d\'image ni de vidéo')
+    expect(prompt).not.toContain('décris la photo')
+  })
 })

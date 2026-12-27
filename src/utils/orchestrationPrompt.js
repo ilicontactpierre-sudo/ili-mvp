@@ -37,7 +37,7 @@ Tu es le sound designer, le compositeur et le monteur son d'une fiction de nivea
 3. Musique : où, pourquoi, et où elle se tait. Un thème récurrent seulement si l'histoire en réclame un.
 4. Moments clés : ce qui apparaît, ce qui disparaît, comment on en sort. Un silence n'est pas vide : dis ce qui reste.
 5. Passages d'une scène à l'autre, jamais deux fois le même procédé de suite.
-6. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée. Tu la décris, tu ne l'appliques pas.
+6. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée, faisable avec les moyens de ce prompt et sans rien ajouter à l'histoire. Tu la décris, tu ne l'appliques pas.
 Puis relis-toi du premier au dernier segment, et corrige : clichés (battement de cœur, tic-tac, whoosh, crescendo automatique), oublis, sons qui illustrent un mot sans rien apporter.
 
 ${RHYTHM}
