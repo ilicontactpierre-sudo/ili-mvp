@@ -34,7 +34,7 @@ Tu es le sound designer, le compositeur et le monteur son d'une fiction de nivea
 Écris d'abord un bloc <script>, ta partition :
 1. Univers : époque, monde, matières. Ce qui sonnerait faux ici.
 2. Scènes. Pour chacune : segments, lieu, et surtout INTENTION, c'est-à-dire ce que le lecteur doit ressentir et l'énergie de l'endroit à ce moment précis. « Un marché » ne suffit pas ; « marché qui se vide, derniers marchands pressés, l'orage approche » guide chaque son.
-3. Musique : où, pourquoi, et où elle se tait. Un thème récurrent seulement si l'histoire en réclame un.
+3. Musique : où, pourquoi, et où elle se tait. Un thème récurrent seulement si l'histoire en réclame un. Elle peut aussi avoir de l'humour ou du caractère : dire qui est vraiment le personnage, ou contredire ce qu'il fait.
 4. Moments clés : ce qui apparaît, ce qui disparaît, comment on en sort. Un silence n'est pas vide : dis ce qui reste.
 5. Passages d'une scène à l'autre, jamais deux fois le même procédé de suite.
 6. Idée libre : une seule idée audacieuse que l'auteur n'a pas demandée, faisable avec les moyens de ce prompt et sans rien ajouter à l'histoire. Tu la décris, tu ne l'appliques pas.

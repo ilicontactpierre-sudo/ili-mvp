@@ -23,10 +23,10 @@ describe('prompt de mise en forme (étape 3a)', () => {
     AMBIANCE_TYPES.forEach((t) => expect(p, t).toContain(`- ${t} (`))
     ;['shake', 'typewriter', 'erased', 'glitch', 'static', 'flash', 'flicker', 'tremble'].forEach((t) => expect(p, t).toContain(`- ${t} (`))
   })
-  it('aucun quota, et une scène peut rester nue', () => {
-    expect(p).toContain('Aucun quota')
-    expect(p).toContain('Une scène peut rester nue')
-    expect(p).not.toMatch(/tous les \d+ (à \d+ )?segments/)
+  it('la retenue : segments nus, pas de surlignage, pas de métaphore (essai 3)', () => {
+    const prompt = buildFormattingExportPrompt([{ id: 'a', text: 'Un.' }])
+    for (const t of ['De longues suites de segments nus sont normales', 'Ne souligne jamais ce que la phrase dit déjà', 'Jamais une métaphore', 'jamais fondu_mot puis apparition', 'réservée aux paroles des personnages']) expect(prompt).toContain(t)
+    expect(prompt).not.toContain('un objet, un nom, une voix')
   })
   it('le style vise le segment entier ; le texte de l\'auteur est intouchable', () => {
     expect(p).toContain('S\'applique à tout le segment, jamais à un mot')

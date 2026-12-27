@@ -190,6 +190,14 @@ export default function DirectionStudio({ direction, onDirectionChange, segments
 
   const close = () => { flush(); onClose() }
   const copy = (n) => {
+    // Une voix sans nom ne serait pas transmise à Claude : le dire au lieu de l'ignorer.
+    const unnamed = n === 1 ? voices.findIndex((v) => !v.name.trim()) : -1
+    if (unnamed >= 0) {
+      select([])
+      setToast({ text: 'Donne un nom à chaque voix en couleur, ou retire-la' })
+      focusLater(`dst-voice-${unnamed}`)
+      return
+    }
     flushSync(flush)
     const label = (n === 1 ? onCopyFormatting : onCopySounds)()
     if (label === false) return
