@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildSearchIndex } from './soundSearch.js'
-import { queriesForTrack, rankCandidates, creationPrompt, wantsLongSound } from './soundRanking.js'
+import { queriesForTrack, rankCandidates, creationPrompt, wantsLongSound, pickSound, confidence, SURE } from './soundRanking.js'
 
 const S = (id, label, duration, description = '') => ({ id, label, duration, description, tags: [], categories: [] })
 const lib = [
@@ -69,5 +69,42 @@ describe('prompt de création', () => {
   it('musique (Suno) : le prompt de Claude s\'il existe', () => {
     expect(creationPrompt({ _orchestrationSunoPrompt: 'Tense strings, 60 BPM' }, null, { music: true })).toBe('Tense strings, 60 BPM')
     expect(creationPrompt({}, { label: 'Bob Marley instru' }, { music: true })).toBe('Instrumental, no vocals. Bob Marley instru.')
+  })
+  it('la recherche en anglais devant le brief ; le prompt écrit par Claude gagne toujours (étape 3k)', () => {
+    expect(creationPrompt({ _orchestrationSearch: ['silk robe rustle'], _orchestrationBrief: 'Une robe de chambre.' }, null)).toMatch(/^silk robe rustle\. Une robe de chambre\. Single/)
+    expect(creationPrompt({ _orchestrationSearch: ['jazz trio'], _orchestrationBrief: 'Un trio.' }, null, { music: true })).toBe('Instrumental, no vocals. jazz trio. Un trio.')
+    expect(creationPrompt({ _orchestrationCreatePrompt: 'Silk robe, close.', _orchestrationBrief: 'x' }, null)).toBe('Silk robe, close.')
+  })
+})
+
+describe('la banque a-t-elle vraiment ce son ? (étape 3k)', () => {
+  const at = (folder, id, label, duration = 8) => ({ ...S(id, label, duration), localPath: `D/BOOM LIBRARY/${folder}/${id}.wav` })
+  const bank = buildSearchIndex([
+    at('HOUSEHOLD', 'rip', 'Rip Bed Sheet Fast 01'), at('HOUSEHOLD', 'bed', 'Bed Sheet Rustle 01'),
+    at('CREATURES', 'dwarf', 'Dwarf Laugh Evil 01'), at('VEHICLES/CARS', 'gear', 'Car Gear Shift 01'),
+    at('FOOTSTEPS/HUMAN/WOOD', 'frag', 'Slipper Wood Heel 01', 0.4), at('CREATURES', 'dirt', 'CFCK STEP DIRT Slipper', 40),
+    at('DOORS', 'wood', 'Wooden Door With Metal Lock Open 01'), at('DOORS', 'steel', 'Metal Door Open 01'),
+    ...Array.from({ length: 60 }, (_, i) => at('MISC', `m${i}`, `Object ${'abcdefghij'[i % 10]}${'klmnop'[i % 6]}q Move`)),
+  ])
+  const pick = (...q) => pickSound(bank, q)
+  it('un drap froissé, pas un drap déchiré', () => {
+    expect(pick('bed sheet rustle', 'bed sheet').ranked[0].s.id).toBe('bed')
+    expect(pick('bed sheet rustle', 'bed sheet').sure).toBe(true)
+  })
+  it('un rire de couple ou du matériel militaire : rien de juste, à créer', () => {
+    expect(pick('couple laugh warm', 'laugh').sure).toBe(false)
+    expect(pick('military gear rustle', 'gear').sure).toBe(false)
+  })
+  it('les fragments de pas ne sont jamais proposés ; la terre ne vaut pas le parquet', () => {
+    const r = pick('slipper footsteps wood floor', 'slipper')
+    expect(r.ranked.map(({ s }) => s.id)).not.toContain('frag')
+    expect(r.sure).toBe(false)
+  })
+  it('porte en métal : pas la porte en bois', () => {
+    expect(pick('metal door open', 'door').ranked[0].s.id).toBe('steel')
+  })
+  it('rien demandé, rien trouvé : jamais sûr', () => {
+    expect(pick('').sure).toBe(false)
+    expect(confidence(bank, ['zither'], bank.sounds[0])).toBeLessThan(SURE)
   })
 })

@@ -20,10 +20,22 @@ export function rareTokens(text) {
   return words.filter((w) => w.length > 1 && !STOP.has(w)).map((w) => cut(SAME[w] || w))
 }
 
+// Dossier du fichier sur le disque : « …/FOOD AND DRINK/GLASSWARE/x.wav » dit ce que c'est, même
+// quand le titre est obscur et sans mot-clé (60 % de la bibliothèque).
+export function folderOf(sound) {
+  const parts = String(sound.localPath || '').split('/').slice(0, -1)
+  const at = parts.findIndex((p) => /BOOM LIBRARY/i.test(p))
+  return at < 0 ? [] : parts.slice(at + 1).filter((p) => p !== '_Collections')
+}
+// Banque de fragments de pas (talon seul, pointe seule…, moins d'une seconde, nommés par codes) :
+// 30 000 fichiers faits pour un instrument virtuel, inutilisables seuls.
+export const isFragment = (sound) => /\/FOOTSTEPS\/HUMAN\//i.test(sound.localPath || '')
+
 export function buildRareIndex(sounds) {
   const post = new Map() // mot → [rang du son, poids, rang, poids…]
   const size = new Float32Array(sounds.length)
   sounds.forEach((s, i) => {
+    if (isFragment(s)) return
     const words = new Map()
     const label = rareTokens(s.label)
     label.forEach((w) => words.set(w, 1))
@@ -60,4 +72,22 @@ export function rareScores(ix, query) {
   })
   out.forEach((v, i) => out.set(i, v / (1 + 0.03 * ix.size[i])))
   return out
+}
+
+// Part des mots demandés que ce son contient, titre, mots-clés, description et dossier réunis.
+export function coverage(ix, sound, query) {
+  const words = [...new Set(rareTokens(query))]
+  if (!words.length) return 0
+  const label = new Set(rareTokens(sound.label))
+  const more = new Set(rareTokens(`${(sound.tags || []).join(' ')} ${sound.description || ''} ${folderOf(sound).join(' ')}`))
+  const n = ix.sounds.length
+  let got = 0
+  let total = 0
+  for (const w of words) {
+    // Un mot absent de toute la bibliothèque compte comme un mot rare qu'on n'a pas.
+    const weight = Math.log(1 + n / Math.max(1, (ix.post.get(w)?.length || 0) / 2))
+    total += weight
+    got += weight * (label.has(w) ? 1 : more.has(w) ? 0.6 : 0)
+  }
+  return got / total
 }

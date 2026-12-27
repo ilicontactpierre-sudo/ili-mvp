@@ -6,6 +6,7 @@ export const ORCHESTRATION_AID_KEYS = [
   '_orchestrationSearch',
   '_orchestrationAlt',
   '_orchestrationReprise',
+  '_orchestrationCreatePrompt',
 ]
 
 // Renvoie de nouveaux blocs, sans les fiches d'aide. Ne modifie pas la liste d'origine.
@@ -36,5 +37,6 @@ export function readOrchestrationAids(block) {
     _orchestrationSearch: search,
     _orchestrationAlt: text(block?.alt),
     _orchestrationReprise: text(block?.reprise),
+    _orchestrationCreatePrompt: text(block?.createPrompt),
   }
 }

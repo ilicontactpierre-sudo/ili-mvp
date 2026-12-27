@@ -10,6 +10,7 @@ import { rankSounds, queriesFor } from '../../utils/soundRankClient'
 import { uploadSoundFile } from '../../utils/soundUpload'
 import { playableUrl, readSoundFile, howlFormat } from '../../utils/diskAccess'
 import { hasOrchestrationFiche, webSearchUrl } from '../../utils/ficheCard'
+import { isToCreate, isPlayedMusic } from '../../utils/composeMusic'
 
 const PLAY = 'M7 5l12 7-12 7z'
 const PAUSE = 'M7 5h4v14H7zM13 5h4v14h-4z'
@@ -83,14 +84,38 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
     }
   }
 
-  const prompt = creationPrompt(track, sound, { music })
-  const link = music ? CREATION_LINKS.music : CREATION_LINKS.sfx
+  const toCreate = isToCreate(track)
+  // Un trio joué dans la salle : un bruitage pour l'app, une musique à fabriquer.
+  const played = music || (toCreate && isPlayedMusic(track._orchestrationSearch, track._orchestrationKeyword))
+  const prompt = creationPrompt(track, sound, { music: played })
+  const link = played ? CREATION_LINKS.music : CREATION_LINKS.sfx
   const brief = track._orchestrationBrief || track._orchestrationNote || ''
   const copy = () => {
     try { navigator.clipboard.writeText(prompt) } catch { /* presse-papiers indisponible */ }
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
+
+  // Ailleurs (étape 2c) : tout ce qui sort de la bibliothèque, au même endroit ; en premier quand
+  // la banque n'a rien de juste (étape 3k).
+  const elsewhere = (
+    <section aria-label="Ailleurs" style={{ borderRadius: '10px', border: '1px solid #2e3035', background: '#15161a', padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+      <div style={{ fontSize: '0.68rem', color: '#8e9198', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{toCreate ? 'À créer : rien de juste dans ta banque' : 'Ailleurs'}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.35rem' }}>
+        <a href={webSearchUrl(query, { music: played })} target="_blank" rel="noopener noreferrer" title={`YouTube : « ${played ? query : `${query} sound effect`} »`} style={{ ...btn, justifyContent: 'center' }}>▶ YouTube ↗</a>
+        <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={copy} title={`Copie le prompt et ouvre ${link.label}`}
+          style={{ ...btn, justifyContent: 'center', borderColor: played ? '#8a5a72' : '#4a6488', color: played ? '#d9a9bf' : '#b7cff0' }}>
+          {played ? '♪' : '✦'} {link.label} ↗
+        </a>
+        <button type="button" onClick={() => onOpenLibrary(query)} title="Envoyer un fichier de ton ordinateur" style={{ ...btn, justifyContent: 'center' }}>↑ Importer</button>
+      </div>
+      <div style={{ position: 'relative' }}>
+        <p style={{ margin: 0, padding: '0.45rem 4.2rem 0.45rem 0.6rem', borderRadius: '8px', background: '#101114', border: '1px solid #2e3035', fontSize: '0.75rem', color: '#d6d6da', lineHeight: 1.45 }}>{prompt}</p>
+        <button type="button" onClick={copy} style={{ ...btn, position: 'absolute', top: '0.3rem', right: '0.3rem', minHeight: '26px', background: '#18191c' }}>{copied ? 'Copié ✓' : 'Copier'}</button>
+      </div>
+      <span style={{ fontSize: '0.7rem', color: '#6e7179' }}>Prompt pour {link.label}, copié en l&apos;ouvrant. Le fichier créé : ↑ Importer.</span>
+    </section>
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
@@ -116,6 +141,8 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
           ))}
         </div>
       )}
+
+      {toCreate && elsewhere}
 
       <input type="text" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Recherche dans la bibliothèque" placeholder="Chercher dans ta bibliothèque…"
         style={{ width: '100%', boxSizing: 'border-box', padding: '0.45rem 0.6rem', borderRadius: '8px', border: '1px solid #34363c', background: '#101114', color: '#ececef', fontSize: '0.8rem', fontFamily: 'inherit' }} />
@@ -144,23 +171,7 @@ export default function SoundChooser({ track, sound, soundLibrary, adminPassword
         </button>
       </div>
 
-      {/* Ailleurs (étape 2c) : tout ce qui sort de la bibliothèque, au même endroit. */}
-      <section aria-label="Ailleurs" style={{ borderRadius: '10px', border: '1px solid #2e3035', background: '#15161a', padding: '0.6rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-        <div style={{ fontSize: '0.68rem', color: '#8e9198', letterSpacing: '0.06em', textTransform: 'uppercase' }}>Ailleurs</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.35rem' }}>
-          <a href={webSearchUrl(query)} target="_blank" rel="noopener noreferrer" title="Chercher ces mots sur YouTube" style={{ ...btn, justifyContent: 'center' }}>▶ YouTube ↗</a>
-          <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={copy} title={`Copie le prompt et ouvre ${link.label}`}
-            style={{ ...btn, justifyContent: 'center', borderColor: music ? '#8a5a72' : '#4a6488', color: music ? '#d9a9bf' : '#b7cff0' }}>
-            {music ? '♪' : '✦'} {link.label} ↗
-          </a>
-          <button type="button" onClick={() => onOpenLibrary(query)} title="Envoyer un fichier de ton ordinateur" style={{ ...btn, justifyContent: 'center' }}>↑ Importer</button>
-        </div>
-        <div style={{ position: 'relative' }}>
-          <p style={{ margin: 0, padding: '0.45rem 4.2rem 0.45rem 0.6rem', borderRadius: '8px', background: '#101114', border: '1px solid #2e3035', fontSize: '0.75rem', color: '#d6d6da', lineHeight: 1.45 }}>{prompt}</p>
-          <button type="button" onClick={copy} style={{ ...btn, position: 'absolute', top: '0.3rem', right: '0.3rem', minHeight: '26px', background: '#18191c' }}>{copied ? 'Copié ✓' : 'Copier'}</button>
-        </div>
-        <span style={{ fontSize: '0.7rem', color: '#6e7179' }}>Prompt pour {link.label}, copié en l&apos;ouvrant. Le fichier créé : ↑ Importer.</span>
-      </section>
+      {!toCreate && elsewhere}
     </div>
   )
 }

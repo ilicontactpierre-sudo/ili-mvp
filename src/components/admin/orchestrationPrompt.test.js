@@ -100,3 +100,11 @@ describe('gardes', () => {
     expect(read('../../pages/AdminPage.jsx')).toMatch(/<OrchestrationPanel[\s\S]{0,300}vfxTracks=\{activeVfxTracks\}/)
   })
 })
+
+describe('caractère et contre-pied (étape 3k)', () => {
+  it('humeur, point de vue, gestes banals retenus, prompt de création', () => {
+    const text = buildExportPrompt([{ id: 'a', text: 'Bonjour' }], [], {})
+    for (const bit of ['HUMEUR', 'contre-pied', 'perdrait-il une émotion', '"createPrompt"']) expect(text).toContain(bit)
+    expect(text.match(/^7\. Idée libre/m)).not.toBe(null)
+  })
+})

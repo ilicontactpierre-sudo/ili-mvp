@@ -521,7 +521,7 @@ function SoundLibraryPicker({
 
             <div style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderTop: '1px solid #24262b', background: '#121316' }}>
               <span style={{ ...sectionTitle, margin: '0 4px 0 0' }}>Ailleurs</span>
-              <a href={webSearchUrl(q || 'sound effect')} target="_blank" rel="noopener noreferrer" title="Chercher ces mots sur YouTube" style={ghostBtn}>▶ YouTube ↗</a>
+              <a href={webSearchUrl(q, { music })} target="_blank" rel="noopener noreferrer" title="Chercher ces mots sur YouTube" style={ghostBtn}>▶ YouTube ↗</a>
               <a href={link.url} target="_blank" rel="noopener noreferrer" onClick={copyPrompt} title={`Copie le prompt et ouvre ${link.label}`}
                 style={{ ...ghostBtn, borderColor: music ? '#8a5a72' : '#4a6488', color: music ? '#d9a9bf' : '#b7cff0' }}>{music ? '♪' : '✦'} {link.label} ↗</a>
               <button type="button" onClick={() => setShowImporter(true)} title="Envoyer un fichier de ton ordinateur" style={ghostBtn}>↑ Importer</button>

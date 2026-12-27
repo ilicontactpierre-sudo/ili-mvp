@@ -31,6 +31,22 @@ class AudioEngine {
     this._fileFadesByKey = new Map()
     this._fileFadeTimers = new Map()
     this._fileFadeHowls = new WeakSet()
+    // Départs retardés en attente (étape 3k) : bloc → { timer, index }.
+    this._pendingStarts = new Map()
+  }
+
+  // Un son qui attend encore son départ ne part plus dès que le lecteur a changé de segment.
+  _startLater(key, index, delayMs, start) {
+    if (this._pendingStarts.has(key)) return
+    const timer = setTimeout(() => { this._pendingStarts.delete(key); start() }, delayMs)
+    this._pendingStarts.set(key, { timer, index })
+  }
+  _cancelPending(exceptIndex = null) {
+    this._pendingStarts.forEach(({ timer, index }, key) => {
+      if (index === exceptIndex) return
+      clearTimeout(timer)
+      this._pendingStarts.delete(key)
+    })
   }
   setFileFades(key, fadeIn = 0, fadeOut = 0) {
     const fi = Math.max(0, Number(fadeIn) || 0)
@@ -233,6 +249,7 @@ class AudioEngine {
   }
 
   stopAll(duration = 0) {
+    this._cancelPending()
     this._fadeTokens.clear()
     this._panAnimations.forEach((_, key) => this._stopPanAnimation(key))
     this.playingSounds.forEach(({ howl, instanceId, _loopTimeout }) => {
@@ -474,6 +491,7 @@ class AudioEngine {
 
   onSegmentChange(currentIndex, soundTracks = [], segments = []) {
     this._rememberCategories(soundTracks)
+    this._cancelPending(currentIndex)
     const getIndex = (segmentId) =>
       segments.findIndex(s => s.id === segmentId || s._id === segmentId)
     // Segments dont le son vient d'être démarré À FROID dans cet appel
@@ -535,7 +553,7 @@ class AudioEngine {
         // Son pas encore en train de jouer → démarrer
         if (isFirstSegment) {
           if (fadeInMs > 0) {
-            setTimeout(() => {
+            this._startLater(track.id || track.soundId, currentIndex, delayMs, () => {
               this.fadeInSound({
                 trackId: track.id,
                 soundId: track.soundId,
@@ -550,9 +568,9 @@ class AudioEngine {
                 panMode: track.panMode ?? 'static',
                 panSpeedMs: track.panSpeedMs,
               })
-            }, delayMs)
+            })
           } else {
-            setTimeout(() => {
+            this._startLater(track.id || track.soundId, currentIndex, delayMs, () => {
               this.playSound({
                 trackId: track.id,
                 soundId: track.soundId,
@@ -566,7 +584,7 @@ class AudioEngine {
                 panMode: track.panMode ?? 'static',
                 panSpeedMs: track.panSpeedMs,
               })
-            }, delayMs)
+            })
           }
         } else {
           // On arrive en milieu de bloc (ex: démarrage depuis un segment non-zéro,

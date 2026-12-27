@@ -223,3 +223,35 @@ describe('onSoundReady — son arrivé en retard', () => {
     expect(howl.calls.some((c) => c.fn === 'stereo' && c.args[0] === -1)).toBe(true)
   })
 })
+
+describe('son retardé (étape 3k) : il ne part plus si on a quitté son segment', () => {
+  const late = { startSegmentId: 'seg1', endSegmentId: 'seg1', delay: 60 }
+  it('lecteur rapide : jamais joué', async () => {
+    const { howl, engine, track } = setup(late)
+    engine.onSegmentChange(1, [track], segs)
+    engine.onSegmentChange(2, [track], segs)
+    await wait(120)
+    expect(plays(howl)).toBe(0)
+  })
+  it('lecteur qui reste : joué une fois, même si le segment est relu', async () => {
+    const { howl, engine, track } = setup(late)
+    engine.onSegmentChange(1, [track], segs)
+    engine.onSegmentChange(1, [track], segs)
+    await wait(120)
+    expect(plays(howl)).toBe(1)
+  })
+  it('lecture arrêtée pendant l\'attente : jamais joué', async () => {
+    const { howl, engine, track } = setup({ ...late, fadeIn: 30 })
+    engine.onSegmentChange(1, [track], segs)
+    engine.stopAll()
+    await wait(120)
+    expect(plays(howl)).toBe(0)
+  })
+  it('bloc de plusieurs segments : il démarre au suivant, une seule fois', async () => {
+    const { howl, engine, track } = setup({ delay: 60, loop: true, loopCrossfade: 'none' })
+    engine.onSegmentChange(1, [track], segs)
+    engine.onSegmentChange(2, [track], segs)
+    await wait(120)
+    expect(plays(howl)).toBe(1)
+  })
+})

@@ -32,12 +32,13 @@ describe('stripOrchestrationAids', () => {
 })
 
 describe('readOrchestrationAids', () => {
-  it('lit les quatre champs', () => {
-    expect(readOrchestrationAids({ brief: ' Pas sur gravier ', search: ['a', ' b ', ''], alt: 'Autre', reprise: 'Retour au lieu A' })).toEqual({
+  it('lit les cinq champs', () => {
+    expect(readOrchestrationAids({ brief: ' Pas sur gravier ', search: ['a', ' b ', ''], alt: 'Autre', reprise: 'Retour au lieu A', createPrompt: ' Silk robe rustle ' })).toEqual({
       _orchestrationBrief: 'Pas sur gravier',
       _orchestrationSearch: ['a', 'b'],
       _orchestrationAlt: 'Autre',
       _orchestrationReprise: 'Retour au lieu A',
+      _orchestrationCreatePrompt: 'Silk robe rustle',
     })
   })
   it('accepte une requête unique en texte et limite à 5 requêtes', () => {
@@ -45,7 +46,7 @@ describe('readOrchestrationAids', () => {
     expect(readOrchestrationAids({ search: ['1', '2', '3', '4', '5', '6', '7'] })._orchestrationSearch).toHaveLength(5)
   })
   it('donne null pour les champs absents, vides ou de mauvais type (ne bloque jamais)', () => {
-    const empty = { _orchestrationBrief: null, _orchestrationSearch: null, _orchestrationAlt: null, _orchestrationReprise: null }
+    const empty = { _orchestrationBrief: null, _orchestrationSearch: null, _orchestrationAlt: null, _orchestrationReprise: null, _orchestrationCreatePrompt: null }
     expect(readOrchestrationAids({})).toEqual(empty)
     expect(readOrchestrationAids(undefined)).toEqual(empty)
     expect(readOrchestrationAids({ brief: 42, search: 7, alt: '  ', reprise: [] })).toEqual(empty)

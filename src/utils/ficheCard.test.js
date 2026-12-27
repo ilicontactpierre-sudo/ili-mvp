@@ -56,10 +56,14 @@ describe('computeFichePlacement', () => {
 
 describe('webSearchUrl', () => {
   it('encode la requête et retire les espaces autour', () => {
-    expect(webSearchUrl('  rain on tin roof & thunder ')).toBe('https://www.youtube.com/results?search_query=rain%20on%20tin%20roof%20%26%20thunder')
+    expect(webSearchUrl('  rain on tin roof & thunder ')).toBe('https://www.youtube.com/results?search_query=rain%20on%20tin%20roof%20%26%20thunder%20sound%20effect')
+  })
+  it('« sound effect » une seule fois ; jamais pour une musique (étape 3k)', () => {
+    expect(webSearchUrl('door sound effect')).toMatch(/=door%20sound%20effect$/)
+    expect(webSearchUrl('jazz trio', { music: true })).toMatch(/=jazz%20trio$/)
   })
   it('requête vide ou absente : pas d\'erreur', () => {
-    expect(webSearchUrl('')).toBe('https://www.youtube.com/results?search_query=')
-    expect(webSearchUrl(undefined)).toBe('https://www.youtube.com/results?search_query=')
+    expect(webSearchUrl('')).toBe('https://www.youtube.com/results?search_query=sound%20effect')
+    expect(webSearchUrl(undefined)).toBe('https://www.youtube.com/results?search_query=sound%20effect')
   })
 })

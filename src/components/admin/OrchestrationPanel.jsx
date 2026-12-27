@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react'
 import { getSearchIndex } from '../../utils/soundSearch'
-import { rankWithScores } from '../../utils/soundRanking'
+import { pickSound, SURE } from '../../utils/soundRanking'
 import { buildOrchestrationPrompt } from '../../utils/orchestrationPrompt'
 import { cleanReply, jsonArrays } from '../../utils/claudeReply'
 import { readOrchestrationAids } from '../../utils/orchestrationAids'
@@ -10,7 +10,7 @@ import {
 } from '../../utils/orchestrationRange'
 import OrchestrationRangePicker from './OrchestrationRangePicker'
 import { isMusic } from '../../utils/musicZone.js'
-import { COMPOSE_SOUND, isMusicBlock } from '../../utils/composeMusic'
+import { COMPOSE_SOUND, CREATE_SOUND, isMusicBlock, isPlayedMusic } from '../../utils/composeMusic'
 import ReplaceOption from './ReplaceOption'
 import { introTracks, coversStory } from '../../utils/replaceTracks'
 import { directionLines } from '../../utils/direction'
@@ -29,12 +29,15 @@ function findSoundById(soundId, soundLibrary) {
 // Choix du son à l'import (étape 3a, 24/12/2026) : le mieux classé pour les requêtes de la fiche
 // (avant : tiré au hasard parmi 20 résultats du mot-clé). Un son déjà en ligne est préféré s'il
 // est dans les trois premiers et presque aussi bien noté : il s'entend tout de suite.
+// Étape 3k : si la banque n'a rien de juste, `create` ; on ne pose plus d'à-peu-près.
 function chooseSound(block, soundLibrary) {
   const queries = [...(Array.isArray(block.search) ? block.search : [block.search]), block.keyword]
     .filter((q) => typeof q === 'string' && q.trim() !== '')
   const long = Boolean(block.loop) || block.diegeticMode === 'sequence'
-  const ranked = rankWithScores(getSearchIndex(soundLibrary), queries, { long, limit: 3 })
-  const online = ranked.find(({ s, v }) => s.url && s.url.startsWith('http') && v >= 0.8 * ranked[0].v)
+  const picked = pickSound(getSearchIndex(soundLibrary), queries, { long })
+  const ranked = picked.ranked.slice(0, 3)
+  if (!picked.sure || (long && isPlayedMusic(block.search, block.keyword))) return { best: [], online: null, create: true }
+  const online = ranked.find(({ s, v, c }) => s.url && s.url.startsWith('http') && v >= 0.8 * ranked[0].v && c >= SURE)
   return { best: ranked.map(({ s }) => s), online: online?.s || null }
 }
 
@@ -169,6 +172,7 @@ function OrchestrationPanel({
     const missing = []
     const outOfRange = []
     const compose = []
+    const create = []
     soundsRaw.forEach((block, idx) => {
       // Tranche : un bloc qui sort de la tranche (contexte compris) n'est pas appliqué.
       if (generatedRange && !blockInRange(block, generatedRange)) {
@@ -209,8 +213,10 @@ function OrchestrationPanel({
         missing.push({ index: idx, keyword: '(manquant)', reason: 'Ni mot-clé ni requête', type: block.type, block })
         return
       }
-      const { best, online } = chooseSound(block, soundLibrary)
-      if (online) {
+      const { best, online, create: nothingRight } = chooseSound(block, soundLibrary)
+      if (nothingRight) {
+        create.push({ index: idx, block })
+      } else if (online) {
         found.push({ index: idx, keyword: name, sound: online, block, type: block.type })
       } else {
         missing.push({
@@ -225,7 +231,7 @@ function OrchestrationPanel({
       }
     })
     setReplaceSounds(!generatedRange && coversStory(soundsRaw, segments.length))
-    setDiagnosis({ found, missing, compose, pauses: validPauses, invalidPauses, parsed: soundsRaw, outOfRange, range: generatedRange })
+    setDiagnosis({ found, missing, compose, create, pauses: validPauses, invalidPauses, parsed: soundsRaw, outOfRange, range: generatedRange })
   }, [importJson, soundLibrary, segments, soundLibraryReady, generatedRange])
 
   // ── Application ───────────────────────────────────────────────────────────
@@ -406,6 +412,10 @@ function OrchestrationPanel({
     })
     ;(diagnosis.compose || []).forEach(({ block }) => {
       const track = buildTrack(COMPOSE_SOUND, block, true, true)
+      if (track) newTracks.push(track)
+    })
+    ;(diagnosis.create || []).forEach(({ block }) => {
+      const track = buildTrack(CREATE_SOUND, block, true, true)
       if (track) newTracks.push(track)
     })
     if (newTracks.length === 0 && pausesToInsert.length === 0) { setApplyStatus('error'); return }
@@ -702,6 +712,19 @@ function OrchestrationPanel({
               </div>
             )}
 
+            {/* Sons à créer : la banque n'a rien de juste */}
+            {diagnosis.create?.length > 0 && (
+              <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
+                <div style={s.diagTitle('warn')}>✦ {diagnosis.create.length} son(s) à créer : rien de juste dans ta banque</div>
+                {diagnosis.create.map(({ block }, i) => (
+                  <div key={i} style={s.diagItem}>
+                    <strong style={{ color: 'rgba(255,255,255,0.75)' }}>[{block.startSegment}→{block.endSegment}]</strong> {block.brief || block.note || block.keyword}
+                  </div>
+                ))}
+                <div style={{ ...s.diagItem, opacity: 0.8 }}>Dans chaque bloc : le prompt de création, YouTube, et la recherche dans ta banque.</div>
+              </div>
+            )}
+
             {/* Sons manquants */}
             {diagnosis.missing.length > 0 && (
               <div style={{ ...s.diagBox('warn'), marginTop: '0.5rem' }}>
@@ -764,7 +787,7 @@ function OrchestrationPanel({
                   hint="Sinon les deux bandes-son jouent ensemble. Les sons du réglage du volume sont gardés." />
               </div>
             )}
-            {(diagnosis.found.length > 0 || diagnosis.compose?.length > 0 || diagnosis.missing.some(m => m.ghostSound)) && (
+            {(diagnosis.found.length > 0 || diagnosis.compose?.length > 0 || diagnosis.create?.length > 0 || diagnosis.missing.some(m => m.ghostSound)) && (
               <div style={{ ...s.row, marginTop: '1rem' }}>
                 <button
                   onClick={handleApply}
@@ -772,7 +795,7 @@ function OrchestrationPanel({
                   style={diagnosisStale ? { ...s.btn('success'), opacity: 0.35, cursor: 'not-allowed' } : s.btn('success')}
                 >
                   ✦ Appliquer{diagnosis.found.length > 0 ? ` ${diagnosis.found.length} bloc(s)` : ''}
-                  {diagnosis.missing.some(m => m.ghostSound) ? ` + ${diagnosis.missing.filter(m => m.ghostSound).length} grisé(s)` : ''}{diagnosis.compose?.length > 0 ? ` + ${diagnosis.compose.length} musique(s)` : ''} sur la timeline
+                  {diagnosis.missing.some(m => m.ghostSound) ? ` + ${diagnosis.missing.filter(m => m.ghostSound).length} grisé(s)` : ''}{diagnosis.compose?.length > 0 ? ` + ${diagnosis.compose.length} musique(s)` : ''}{diagnosis.create?.length > 0 ? ` + ${diagnosis.create.length} à créer` : ''} sur la timeline
                 </button>
               </div>
             )}
@@ -784,7 +807,7 @@ function OrchestrationPanel({
           <div style={{ ...s.diagBox('ok'), marginTop: '0.75rem' }}>
             <div style={s.diagTitle('ok')}>✓ Orchestration appliquée</div>
             <div style={s.diagItem}>
-              {diagnosis.found.length} bloc(s) ajouté(s){diagnosis.compose?.length > 0 ? `, ${diagnosis.compose.length} musique(s) à composer` : ''}. Tu peux modifier chaque bloc manuellement.
+              {diagnosis.found.length} bloc(s) ajouté(s){diagnosis.compose?.length > 0 ? `, ${diagnosis.compose.length} musique(s) à composer` : ''}{diagnosis.create?.length > 0 ? `, ${diagnosis.create.length} son(s) à créer` : ''}. Tu peux modifier chaque bloc manuellement.
             </div>
             <button onClick={handleReset} style={{ ...s.btn(), marginTop: '0.75rem' }}>
               Nouvelle orchestration

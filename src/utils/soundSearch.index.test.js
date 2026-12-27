@@ -83,7 +83,7 @@ describe('recherche par index = recherche d’origine', () => {
 describe('branchement dans « Analyser » (test « garde »)', () => {
   const src = fs.readFileSync(path.resolve('src/components/admin/OrchestrationPanel.jsx'), 'utf8')
   it('le son vient du classement par requêtes, sur l’index partagé, sans tirage au hasard (étape 3a)', () => {
-    expect(src).toContain('rankWithScores(getSearchIndex(soundLibrary), queries, { long, limit: 3 })')
+    expect(src).toContain('pickSound(getSearchIndex(soundLibrary), queries, { long })')
     expect(src).not.toContain('pickRandom')
   })
 })

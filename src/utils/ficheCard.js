@@ -32,6 +32,9 @@ export function computeFichePlacement({ panelLeft, panelTop, viewportWidth, view
   }
 }
 
-export function webSearchUrl(query) {
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(String(query || '').trim())}`
+// « … sound effect » (étape 3k) : sans ces mots, YouTube répond par des vidéos, pas par des sons.
+export function webSearchUrl(query, { music = false } = {}) {
+  const q = String(query || '').trim()
+  const full = music || /\bsound effects?\b|\bsfx\b/i.test(q) ? q : `${q} sound effect`.trim()
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(full)}`
 }
